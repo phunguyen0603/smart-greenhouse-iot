@@ -22,6 +22,7 @@ static bool current_pump_state = false;
 static bool current_lcd_state = true;
 static uint8_t active_fan_pin = PIN_RELAY_FAN;
 static uint8_t active_pump_pin = PIN_RELAY_PUMP;
+static uint8_t active_pump_pin_2 = 0; // Chân thứ 2 trên cổng Grove (cho module 2 cổng USB_OUTPUT1/USB_OUTPUT2)
 
 // Trạng thái cảm biến & khả năng phần cứng tự phát hiện
 static uint8_t detected_caps = 0;
@@ -206,6 +207,15 @@ void detect_hardware_and_read_sensors() {
     }
     if (detect_actuator_pin(pump_candidates, sizeof(pump_candidates), active_pump_pin, current_pump_state, active_fan_pin)) {
         caps |= CAP_PUMP;
+        // Hỗ trợ module 2 cổng USB (USB_OUTPUT1 & USB_OUTPUT2) dùng chung 1 dây Grove 4-pin
+        uint8_t pair_pin = active_pump_pin + 1;
+        if (pair_pin != active_fan_pin && pair_pin <= 10) {
+            active_pump_pin_2 = pair_pin;
+            pinMode(active_pump_pin_2, OUTPUT);
+            set_relay(active_pump_pin_2, current_pump_state);
+        } else {
+            active_pump_pin_2 = 0;
+        }
     }
 
     detected_caps = caps;
@@ -320,6 +330,7 @@ void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int len) {
         current_lcd_state = msg.lcd;
         set_fan_pwm(current_fan_speed);
         set_relay(active_pump_pin, current_pump_state);
+        if (active_pump_pin_2 > 0) set_relay(active_pump_pin_2, current_pump_state);
         last_master_ping_ms = millis();
 
         Serial.printf("[Slave] GHÉP ĐÔI THÀNH CÔNG VỚI MASTER %02X:%02X:%02X:%02X:%02X:%02X\n",
@@ -350,6 +361,7 @@ void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int len) {
 
             set_fan_pwm(current_fan_speed);
             set_relay(active_pump_pin, current_pump_state);
+            if (active_pump_pin_2 > 0) set_relay(active_pump_pin_2, current_pump_state);
             update_slave_lcd();
 
             Serial.printf("[Slave] NHẬN LỆNH: Fan=%d%% | Pump=%d | LCD=%d\n",
@@ -471,6 +483,7 @@ void loop() {
                 current_pump_state = false;
                 set_fan_pwm(0);
                 set_relay(active_pump_pin, false);
+                if (active_pump_pin_2 > 0) set_relay(active_pump_pin_2, false);
                 update_slave_lcd();
                 Serial.println("[FAILSAFE] Mất kết nối Master > 45s -> Ngắt Quạt & Bơm!");
             }

@@ -21,6 +21,9 @@ bool glob_light_state = true;
 // Active Crop Profile
 CropType glob_active_crop = CROP_GENERAL_GREENHOUSE;
 
+// FreeRTOS Mutex
+SemaphoreHandle_t glob_data_mutex = NULL;
+
 // Calculate VPD (kPa)
 float calculate_vpd(float temp, float humi) {
     if (humi < 0.0f) humi = 0.0f;

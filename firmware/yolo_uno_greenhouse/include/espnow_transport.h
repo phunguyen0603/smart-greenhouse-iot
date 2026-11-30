@@ -8,6 +8,13 @@
 #define MAX_SLAVES            8
 #define MAX_PENDING_SLAVES    4
 
+// Hardware capability bitmask reported by Slave Node
+#define CAP_DHT20             (1 << 0)  // 0x01: DHT20 Temp & Humidity (I2C 0x38)
+#define CAP_LCD               (1 << 1)  // 0x02: LCD 16x2 (I2C 0x21/0x27/0x3F)
+#define CAP_FAN               (1 << 2)  // 0x04: Mini Fan (Digital 0/1)
+#define CAP_PUMP              (1 << 3)  // 0x08: Water Pump (Digital 0/1)
+#define CAP_SOIL              (1 << 4)  // 0x10: Soil Moisture Sensor (Analog)
+
 enum MessageType : uint8_t {
     MSG_TELEMETRY    = 1,   // Periodic broadcast from Master
     MSG_CMD_ACTUATOR = 2,   // Targeted command to turn on/off actuators on a specific node
@@ -19,25 +26,34 @@ enum MessageType : uint8_t {
 
 typedef struct struct_greenhouse_msg {
     uint8_t msg_type;          // MessageType enum
+    uint8_t caps_mask;         // Bitmask of auto-detected hardware on Slave
     char network_id[16];       // "GH_ZONE_A"
-    char device_id[16];        // Sender ID: "Master-YoloUNO", "Slave-Relay-1", etc.
+    char device_id[16];        // Sender ID: "Master-YoloUNO", "Slave-Relay-01", etc.
     char target_id[16];        // Target ID: "ALL" or specific slave MAC/ID
-    float temp;                // Temperature / Soil Moisture / Sensor data
-    float humi;                // Humidity
-    float vpd;                 // VPD
+    float temp;                // Master Temp or Slave DHT20 Temp (°C)
+    float humi;                // Master Humi or Slave DHT20 Humi (%)
+    float vpd;                 // Master VPD (kPa)
+    float soil;                // Slave Soil Moisture (%)
     int ai_state;              // AI classification
-    bool fan;                  // Fan state
-    bool pump;                 // Pump state
+    bool fan;                  // Fan state (0/1)
+    uint8_t fan_speed;         // Fan PWM speed (0-100%)
+    bool pump;                 // Pump state (0/1)
+    bool lcd;                  // LCD backlight state (0/1)
     uint32_t timestamp;        // Millis
 } struct_greenhouse_msg;
 
 typedef struct {
     uint8_t mac[6];
     char device_id[16];
-    char role[16];             // "Actuator", "Sensor"
-    float sensor_val;          // Cảm biến riêng (ví dụ độ ẩm đất %)
+    char role[16];             // "Actuator", "Sensor", "Hybrid"
+    uint8_t caps_mask;         // Auto-detected capabilities (CAP_*)
+    float temp;                // Slave DHT20 Temperature (°C)
+    float humi;                // Slave DHT20 Humidity (%)
+    float sensor_val;          // Slave Soil Moisture (%)
     bool fan_status;           // Trạng thái quạt riêng của node này
+    uint8_t fan_speed;         // Tốc độ PWM quạt (0-100%)
     bool pump_status;          // Trạng thái máy bơm riêng của node này
+    bool lcd_status;           // Trạng thái đèn nền LCD của node này
     uint32_t last_seen_ms;
     bool is_paired;
 } SlaveNodeInfo;

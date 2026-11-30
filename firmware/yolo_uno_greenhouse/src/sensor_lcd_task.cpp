@@ -62,49 +62,73 @@ void sensor_lcd_task(void *pvParameters) {
     static float prev_humi = 75.0f;
 
     while (1) {
-        // 1. Gather 5 samples with 100ms interval for Median Filter
+        // 1. Gather 5 samples with 100ms interval for Median Filter (ignore invalid 0.0 / NaN readings)
+        int valid_count = 0;
         for (int i = 0; i < FILTER_WINDOW; i++) {
             dht20.read();
             float t = dht20.getTemperature();
             float h = dht20.getHumidity();
 
-            if (!isnan(t) && !isnan(h) && t > -20.0f && t < 80.0f) {
-                temp_raw_buf[i] = t;
-                humi_raw_buf[i] = h;
-            } else {
-                temp_raw_buf[i] = (ema_temp > 0) ? ema_temp : 25.0f;
-                humi_raw_buf[i] = (ema_humi > 0) ? ema_humi : 75.0f;
+            if (!isnan(t) && !isnan(h) && t > 5.0f && t < 65.0f && h > 5.0f && h <= 100.0f) {
+                temp_raw_buf[valid_count] = t;
+                humi_raw_buf[valid_count] = h;
+                valid_count++;
             }
             vTaskDelay(pdMS_TO_TICKS(100));
         }
 
+        if (valid_count == 0) {
+            if (ema_temp < 5.0f) {
+                glob_temperature = 0.0f;
+                glob_humidity = 0.0f;
+            }
+            vTaskDelay(pdMS_TO_TICKS(2000));
+            continue;
+        }
+
         // 2. Stage 1: Median filter to eliminate impulse spikes
-        float med_t = get_median(temp_raw_buf, FILTER_WINDOW);
-        float med_h = get_median(humi_raw_buf, FILTER_WINDOW);
+        float med_t = get_median(temp_raw_buf, valid_count);
+        float med_h = get_median(humi_raw_buf, valid_count);
 
         // 3. Stage 2: Exponential Moving Average (EMA) to smooth trends
-        if (ema_temp < 0.0f) {
+        if (ema_temp < 5.0f) {
             ema_temp = med_t;
             ema_humi = med_h;
+            prev_temp = med_t;
+            prev_humi = med_h;
         } else {
             ema_temp = EMA_ALPHA * med_t + (1.0f - EMA_ALPHA) * ema_temp;
             ema_humi = EMA_ALPHA * med_h + (1.0f - EMA_ALPHA) * ema_humi;
         }
 
-        // Update rate of change
-        glob_delta_temp = ema_temp - prev_temp;
-        glob_delta_humi = ema_humi - prev_humi;
-        prev_temp = ema_temp;
-        prev_humi = ema_humi;
+        // Update rate of change & shared globals protected by FreeRTOS Mutex
+        float cur_temp = ema_temp;
+        float cur_humi = ema_humi;
+        float cur_vpd = calculate_vpd(cur_temp, cur_humi);
+        int cur_ai_state = glob_ai_state;
 
-        glob_temperature = ema_temp;
-        glob_humidity = ema_humi;
-        glob_vpd = calculate_vpd(glob_temperature, glob_humidity);
+        if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            glob_delta_temp = cur_temp - prev_temp;
+            glob_delta_humi = cur_humi - prev_humi;
+            glob_temperature = cur_temp;
+            glob_humidity = cur_humi;
+            glob_vpd = cur_vpd;
+            cur_ai_state = glob_ai_state;
+            xSemaphoreGive(glob_data_mutex);
+        } else {
+            glob_delta_temp = cur_temp - prev_temp;
+            glob_delta_humi = cur_humi - prev_humi;
+            glob_temperature = cur_temp;
+            glob_humidity = cur_humi;
+            glob_vpd = cur_vpd;
+        }
+        prev_temp = cur_temp;
+        prev_humi = cur_humi;
 
         // 4. Update NeoPixel Color based on TinyML classification
-        if (glob_ai_state == STATE_OPTIMAL) {
+        if (cur_ai_state == STATE_OPTIMAL) {
             pixel.setPixelColor(0, pixel.Color(0, 50, 0));      // Green
-        } else if (glob_ai_state == STATE_HEAT_STRESS_DRY) {
+        } else if (cur_ai_state == STATE_HEAT_STRESS_DRY) {
             pixel.setPixelColor(0, pixel.Color(60, 20, 0));     // Orange / Warning
         } else {
             pixel.setPixelColor(0, pixel.Color(50, 0, 50));     // Magenta / Purple (Mold risk)
@@ -114,16 +138,16 @@ void sensor_lcd_task(void *pvParameters) {
         // 5. Update LCD 16x2 Display
         lcd.setCursor(0, 0);
         char row0[17];
-        snprintf(row0, sizeof(row0), "T:%.1fC  H:%.1f%%  ", glob_temperature, glob_humidity);
+        snprintf(row0, sizeof(row0), "T:%.1fC  H:%.1f%%  ", cur_temp, cur_humi);
         lcd.print(row0);
 
         lcd.setCursor(0, 1);
         char row1[17];
         const char* tag = "OPT";
-        if (glob_ai_state == STATE_HEAT_STRESS_DRY) tag = "DRY";
-        else if (glob_ai_state == STATE_DISEASE_MOLD_RISK) tag = "MLD";
+        if (cur_ai_state == STATE_HEAT_STRESS_DRY) tag = "DRY";
+        else if (cur_ai_state == STATE_DISEASE_MOLD_RISK) tag = "MLD";
 
-        snprintf(row1, sizeof(row1), "VPD:%.2f AI:%s  ", glob_vpd, tag);
+        snprintf(row1, sizeof(row1), "VPD:%.2f AI:%s  ", cur_vpd, tag);
         lcd.print(row1);
 
         vTaskDelay(pdMS_TO_TICKS(2000));

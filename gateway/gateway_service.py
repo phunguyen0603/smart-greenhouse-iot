@@ -46,8 +46,12 @@ MASTER_NODE_ID = "MASTER-ZONE-A"
 BUFFER_DB_PATH = os.path.join(BASE_DIR, GW_SYNC_CFG.get("offline_buffer_db", "gateway_buffer.db"))
 
 AI_CFG = CONFIG.get("ai", {})
-TEMP_HIGH = float(AI_CFG.get("temp_high_threshold", 32.0))
-HUMI_HIGH = float(AI_CFG.get("humi_high_threshold", 90.0))
+TEMP_HIGH = float(AI_CFG.get("temp_high_threshold", 33.0))
+HUMI_HIGH = float(AI_CFG.get("humi_high_threshold", 88.0))
+HUMI_LOW = float(AI_CFG.get("humi_low_threshold", 45.0))
+VPD_HIGH = float(AI_CFG.get("vpd_high_threshold", 1.8))
+VPD_LOW = float(AI_CFG.get("vpd_low_threshold", 0.45))
+REQUIRE_HARDWARE = bool(CONFIG.get("serial", {}).get("require_hardware", False))
 
 # Initialize Shared Store & Gateway AI
 store = GreenhouseStore(BUFFER_DB_PATH)
@@ -56,6 +60,7 @@ gateway_ai = GreenhouseGatewayAI()
 # Global States
 is_connected = False
 was_disconnected = False
+serial_ready_data = False
 serial_lock = threading.Lock()
 serial_conn = None
 
@@ -83,6 +88,7 @@ latest_data = {
     "ai_state_str": "OPTIMAL",
     "ai_conf": 0.98,
     "infer_us": 2,
+    "slaves": 0,
     "fan": False,
     "pump": False,
     "light": True
@@ -127,20 +133,24 @@ def detect_and_record_events(telemetry):
     ai_state = telemetry["tinyml_state"]
     snap = {"temperature": t, "humidity": h, "vpd": vpd, "ai_state": telemetry["tinyml_state_str"]}
 
-    heat_now = (ai_state == 1) or (t > TEMP_HIGH)
-    mold_now = (ai_state == 2) or (h > HUMI_HIGH)
+    heat_now = (t > TEMP_HIGH) or (ai_state == 1 and (t > TEMP_HIGH or h < HUMI_LOW or vpd > VPD_HIGH))
+    mold_now = (ai_state == 2) or (h > HUMI_HIGH) or (vpd < VPD_LOW)
     shock_now = bool(telemetry.get("thermal_shock_risk", False))
     dew_now = bool(telemetry.get("dew_risk", False))
 
     if heat_now and not active_alerts["heat_stress"]:
+        if t > TEMP_HIGH:
+            desc = f"Phát hiện quá nhiệt (T={t:.1f}°C > {TEMP_HIGH}°C, VPD={vpd:.2f} kPa)."
+        else:
+            desc = f"Phát hiện khô hạn cục bộ (H={h:.1f}% < {HUMI_LOW}%, VPD={vpd:.2f} kPa)."
         store.record_event(
-            SUB_DEVICE_NAME, MASTER_NODE_ID, "HEAT_STRESS", "CRITICAL" if t > TEMP_HIGH + 3 else "WARNING",
-            f"Phát hiện quá nhiệt/khô (T={t:.1f}°C, VPD={vpd:.2f} kPa).", snap
+            SUB_DEVICE_NAME, MASTER_NODE_ID, "HEAT_STRESS", "CRITICAL" if t > TEMP_HIGH + 2.0 else "WARNING",
+            desc, snap
         )
     if mold_now and not active_alerts["mold_risk"]:
         store.record_event(
-            SUB_DEVICE_NAME, MASTER_NODE_ID, "MOLD_RISK", "CRITICAL" if h > 93 else "WARNING",
-            f"Phát hiện nguy cơ nấm mốc (H={h:.1f}%, VPD={vpd:.2f} kPa).", snap
+            SUB_DEVICE_NAME, MASTER_NODE_ID, "MOLD_RISK", "CRITICAL" if h > 92.0 else "WARNING",
+            f"Phát hiện nguy cơ nấm mốc / quá ẩm (H={h:.1f}% > {HUMI_HIGH}%, VPD={vpd:.2f} kPa).", snap
         )
     if shock_now and not active_alerts["thermal_shock"]:
         store.record_event(
@@ -190,6 +200,28 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None):
     method_upper = (method or "").upper()
     node = target_node or SUB_DEVICE_NAME
 
+    if method_upper == "SLAVE_CMD" and isinstance(params, dict):
+        mac = str(params.get("mac", "")).strip()
+        target = str(params.get("target", "fan")).strip().lower()
+        raw_state = params.get("state", False)
+        if target == "fan" and isinstance(raw_state, (int, float)) and not isinstance(raw_state, bool):
+            state_val = max(0, min(100, int(raw_state)))
+        else:
+            state_val = 1 if parse_bool_param(raw_state) else 0
+        if mac and target in ("fan", "pump", "lcd"):
+            send_serial_command(f"SLAVE_CMD|{mac}|{target}|{state_val}")
+            if target == "fan":
+                spd = 100 if state_val == 1 else state_val
+                store.update_espnow_slave_state(mac, fan_speed=spd)
+            elif target == "pump":
+                store.update_espnow_slave_state(mac, pump=bool(state_val))
+            elif target == "lcd":
+                store.update_espnow_slave_state(mac, lcd=bool(state_val))
+            store.record_event(mac, MASTER_NODE_ID, "SLAVE_RPC", "INFO", f"[{source}] Slave {mac} {target.upper()} -> {state_val}")
+            print(f"[Gateway Slave RPC] >>> {mac} {target.upper()}={state_val} ({source})")
+            return state_val
+        return {"error": "Invalid SLAVE_CMD params"}
+
     if "GET" in method_upper and "FAN" in method_upper:
         return actuator_state["fan"]
     if "GET" in method_upper and "PUMP" in method_upper:
@@ -227,10 +259,11 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None):
     return {"error": f"Unknown method: {method}"}
 
 
-def init_serial():
+def init_serial(quiet=False):
     global serial_conn
     if serial is None:
-        print("[Gateway Serial] pyserial chưa được cài. Chạy ở chế độ giả lập (Simulation Mode).")
+        if not quiet:
+            print("[Gateway Serial] pyserial chưa được cài.")
         return False
 
     ser_cfg = CONFIG.get("serial", {})
@@ -245,35 +278,65 @@ def init_serial():
     except Exception as e:
         if ser_cfg.get("auto_detect", False):
             for p in serial.tools.list_ports.comports():
-                if any(k in (p.description or "").upper() for k in ["USB", "UART", "CP210", "CH340", "ESP32", "JTAG"]):
+                if any(k in (p.description or "").upper() for k in ["USB", "UART", "CP210", "CH340", "ESP32", "JTAG", "SERIAL"]):
                     try:
                         serial_conn = serial.Serial(p.device, baud, timeout=timeout)
                         print(f"[Gateway Serial] Auto-detected ESP32 on {p.device}.")
                         return True
                     except Exception:
                         pass
-        print(f"[Gateway Serial] Chưa có mạch cắm ở {port} ({e}). Đang chạy chế độ giả lập (Simulation Mode).")
+        if not quiet:
+            mode_msg = "Đang chờ cắm mạch thật..." if REQUIRE_HARDWARE else "Đang chạy chế độ giả lập (Simulation Mode)."
+            print(f"[Gateway Serial] Chưa thấy mạch ở {port} ({e}). {mode_msg}")
         serial_conn = None
         return False
 
 
 def serial_reader_loop():
+    global serial_conn, serial_ready_data
+    last_invalid_warn_ts = 0.0
     while True:
-        if serial_conn and serial_conn.is_open:
+        if serial_conn is None or not serial_conn.is_open:
+            serial_ready_data = False
+            if init_serial(quiet=True):
+                continue
+            time.sleep(2)
+            continue
+
+        try:
+            if serial_conn.in_waiting > 0:
+                line = serial_conn.readline().decode("utf-8", errors="ignore").strip()
+                if line.startswith("{") and line.endswith("}"):
+                    pkt = json.loads(line)
+                    t_val = float(pkt.get("temp", 0.0))
+                    h_val = float(pkt.get("humidity", 0.0))
+                    if t_val < 5.0 or h_val < 5.0:
+                        now_ts = time.time()
+                        if now_ts - last_invalid_warn_ts >= 5.0:
+                            last_invalid_warn_ts = now_ts
+                            print("[Gateway Serial] Cảm biến DHT20 trên Master Node đang báo 0.0 (kiểm tra dây cắm I2C SDA=11, SCL=12)...")
+                        continue
+
+                    for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "ai_state", "ai_state_str", "ai_conf", "infer_us", "slaves"):
+                        if k in pkt:
+                            latest_data[k] = pkt[k]
+                    for act in ("fan", "pump", "light"):
+                        if act in pkt:
+                            actuator_state[act] = bool(pkt[act])
+                    if "slaves_info" in pkt and isinstance(pkt["slaves_info"], list):
+                        store.sync_espnow_slaves(pkt["slaves_info"])
+                    if not serial_ready_data:
+                        serial_ready_data = True
+                        print(f"[Gateway Serial] Đã nhận gói tin thật đầu tiên từ YoloUNO: T={latest_data['temp']}C, H={latest_data['humidity']}%")
+        except Exception as e:
+            print(f"[Gateway Serial] Mất kết nối Serial ({e}), đang thử kết nối lại...")
             try:
-                if serial_conn.in_waiting > 0:
-                    line = serial_conn.readline().decode("utf-8", errors="ignore").strip()
-                    if line.startswith("{") and line.endswith("}"):
-                        pkt = json.loads(line)
-                        for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "ai_state", "ai_state_str", "ai_conf", "infer_us"):
-                            if k in pkt:
-                                latest_data[k] = pkt[k]
-                        for act in ("fan", "pump", "light"):
-                            if act in pkt:
-                                actuator_state[act] = bool(pkt[act])
-            except Exception as e:
-                print(f"[Gateway Serial] Read error: {e}")
-                time.sleep(1)
+                serial_conn.close()
+            except Exception:
+                pass
+            serial_conn = None
+            serial_ready_data = False
+            time.sleep(2)
         time.sleep(0.05)
 
 
@@ -356,9 +419,8 @@ def process_local_commands():
 
 
 def run_gateway():
-    has_serial = init_serial()
-    if has_serial:
-        threading.Thread(target=serial_reader_loop, daemon=True).start()
+    init_serial()
+    threading.Thread(target=serial_reader_loop, daemon=True).start()
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.username_pw_set(ACCESS_TOKEN)
@@ -380,8 +442,16 @@ def run_gateway():
             # 1. Execute any queued commands from the local Custom Dashboard
             process_local_commands()
 
-            # 2. Acquire sensor values (real USB Serial or smooth simulation)
-            if not has_serial:
+            # 2. Require real hardware if configured
+            if REQUIRE_HARDWARE and not serial_ready_data:
+                if step % 3 == 0:
+                    print("[Gateway Serial] Đang chờ số liệu cảm biến thật từ YoloUNO (hãy cắm cáp USB-C truyền dữ liệu)...")
+                step += 1
+                time.sleep(2)
+                continue
+
+            # 3. Acquire sensor values (real USB Serial or smooth simulation)
+            if not serial_ready_data:
                 prev_t = latest_data["temp"]
                 prev_h = latest_data["humidity"]
                 target_t = 26.5 + 1.8 * math.sin(step * 0.08) + random.uniform(-0.03, 0.03)
@@ -395,10 +465,10 @@ def run_gateway():
                 latest_data["humidity"] = h
                 latest_data["vpd"] = round(calc_vpd(t, h), 3)
 
-                if t > TEMP_HIGH or latest_data["vpd"] > 1.4:
+                if t > TEMP_HIGH or h < HUMI_LOW or latest_data["vpd"] > VPD_HIGH:
                     latest_data["ai_state"] = 1
                     latest_data["ai_state_str"] = "HEAT_STRESS_DRY"
-                elif h > HUMI_HIGH or latest_data["vpd"] < 0.4:
+                elif h > HUMI_HIGH or latest_data["vpd"] < VPD_LOW:
                     latest_data["ai_state"] = 2
                     latest_data["ai_state_str"] = "DISEASE_MOLD_RISK"
                 else:
@@ -426,6 +496,7 @@ def run_gateway():
                 "temp_rate_per_min": ai_insights["temp_rate_per_min"],
                 "thermal_shock_risk": ai_insights["thermal_shock_risk"],
                 "dew_risk": ai_insights["dew_risk"],
+                "slaves": latest_data.get("slaves", 0),
                 "fan_state": actuator_state["fan"],
                 "pump_state": actuator_state["pump"],
                 "light_state": actuator_state["light"]
@@ -433,11 +504,11 @@ def run_gateway():
 
             ts_ms = int(time.time() * 1000)
 
-            # 3. Record live telemetry & automated events locally for Custom Dashboard (T10 / N06)
+            # 4. Record live telemetry & automated events locally for Custom Dashboard (T10 / N06)
             store.record_telemetry(SUB_DEVICE_NAME, ts_ms, telemetry)
             detect_and_record_events(telemetry)
 
-            # 4. Publish to CoreIOT or save to offline buffer
+            # 5. Publish to CoreIOT or save to offline buffer
             if is_connected:
                 if GATEWAY_SYNC_ENABLED:
                     payload = {SUB_DEVICE_NAME: [{"ts": ts_ms, "values": telemetry}]}
@@ -445,8 +516,9 @@ def run_gateway():
                 else:
                     client.publish("v1/devices/me/telemetry", json.dumps(telemetry), qos=1)
 
-                if step % 5 == 0:
-                    print(f"[Gateway Uplink] T={t:.2f}C | H={h:.1f}% | VPD={latest_data['vpd']:.2f} | AI: {latest_data['ai_state_str']} | Pred_60m={ai_insights['predicted_temp_60m']}C")
+                src_tag = "REAL SENSOR" if serial_ready_data else "SIMULATION"
+                if step % 5 == 0 or serial_ready_data:
+                    print(f"[{src_tag} -> CoreIOT] T={t:.2f}C | H={h:.1f}% | VPD={latest_data['vpd']:.2f} | AI: {latest_data['ai_state_str']} | Slaves={latest_data.get('slaves', 0)}")
             else:
                 buffered_count = store.save_offline_packet(SUB_DEVICE_NAME, ts_ms, telemetry)
                 print(f"[Offline Buffer] Đã lưu SQLite (Tổng chờ đồng bộ: {buffered_count})")

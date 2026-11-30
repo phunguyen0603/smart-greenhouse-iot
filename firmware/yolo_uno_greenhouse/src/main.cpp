@@ -8,17 +8,52 @@
 
 void serial_uplink_task(void *pvParameters) {
     while (1) {
-        // Output clean JSON on USB CDC Serial for PC Gateway (T08)
-        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"pump\":%s,\"light\":%s,\"slaves\":%d}\n",
-                      glob_temperature, glob_humidity,
-                      glob_delta_temp, glob_delta_humi,
-                      glob_vpd,
-                      glob_ai_state, getStateString((ClimateHealthState)glob_ai_state),
-                      glob_ai_confidence, glob_inference_time_us,
-                      glob_fan_state ? "true" : "false",
-                      glob_pump_state ? "true" : "false",
-                      glob_light_state ? "true" : "false",
-                      glob_slave_count);
+        float t = glob_temperature, h = glob_humidity, dt = glob_delta_temp, dh = glob_delta_humi, vpd = glob_vpd;
+        int ai_st = glob_ai_state;
+        float ai_cf = glob_ai_confidence;
+        uint32_t inf_us = glob_inference_time_us;
+        bool fan = glob_fan_state, pump = glob_pump_state, light = glob_light_state;
+
+        if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            t = glob_temperature; h = glob_humidity; dt = glob_delta_temp; dh = glob_delta_humi; vpd = glob_vpd;
+            ai_st = glob_ai_state; ai_cf = glob_ai_confidence; inf_us = glob_inference_time_us;
+            fan = glob_fan_state; pump = glob_pump_state; light = glob_light_state;
+            xSemaphoreGive(glob_data_mutex);
+        }
+
+        // Output clean JSON on USB CDC Serial for PC Gateway (T08) including per-slave ESP-NOW info
+        String slaves_json = "[";
+        uint32_t now_ms = millis();
+        for (int i = 0; i < glob_slave_count; i++) {
+            if (i > 0) slaves_json += ",";
+            char mac_str[18];
+            snprintf(mac_str, sizeof(mac_str), "%02X:%02X:%02X:%02X:%02X:%02X",
+                     glob_slaves[i].mac[0], glob_slaves[i].mac[1], glob_slaves[i].mac[2],
+                     glob_slaves[i].mac[3], glob_slaves[i].mac[4], glob_slaves[i].mac[5]);
+            bool online = (glob_slaves[i].last_seen_ms > 0 && (now_ms - glob_slaves[i].last_seen_ms) <= 30000);
+            slaves_json += "{\"id\":\"" + String(glob_slaves[i].device_id) + "\","
+                           "\"mac\":\"" + String(mac_str) + "\","
+                           "\"online\":" + String(online ? "true" : "false") + ","
+                           "\"caps\":" + String(glob_slaves[i].caps_mask) + ","
+                           "\"temp\":" + String(glob_slaves[i].temp, 1) + ","
+                           "\"humi\":" + String(glob_slaves[i].humi, 1) + ","
+                           "\"soil\":" + String(glob_slaves[i].sensor_val, 1) + ","
+                           "\"fan\":" + String(glob_slaves[i].fan_status ? "true" : "false") + ","
+                           "\"fan_speed\":" + String(glob_slaves[i].fan_speed) + ","
+                           "\"pump\":" + String(glob_slaves[i].pump_status ? "true" : "false") + ","
+                           "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + "}";
+        }
+        slaves_json += "]";
+
+        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"pump\":%s,\"light\":%s,\"slaves\":%d,\"slaves_info\":%s}\n",
+                      t, h, dt, dh, vpd,
+                      ai_st, getStateString((ClimateHealthState)ai_st),
+                      ai_cf, inf_us,
+                      fan ? "true" : "false",
+                      pump ? "true" : "false",
+                      light ? "true" : "false",
+                      glob_slave_count,
+                      slaves_json.c_str());
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }
@@ -34,6 +69,8 @@ void setup() {
 
     pinMode(LED_PIN, OUTPUT);
     digitalWrite(LED_PIN, glob_light_state ? HIGH : LOW);
+
+    glob_data_mutex = xSemaphoreCreateMutex();
 
     // Create FreeRTOS Multitasking Tasks (Stack sizes in bytes for ESP32 FreeRTOS)
     xTaskCreatePinnedToCore(sensor_lcd_task,     "SensorLCD", 4096, NULL, 2, NULL, 1);
@@ -51,15 +88,19 @@ void loop() {
         cmd.trim();
         if (cmd == "FAN_ON") {
             glob_fan_state = true;
+            espnow_send_command(glob_fan_state, glob_pump_state);
             Serial.println("[CMD] Fan switched ON");
         } else if (cmd == "FAN_OFF") {
             glob_fan_state = false;
+            espnow_send_command(glob_fan_state, glob_pump_state);
             Serial.println("[CMD] Fan switched OFF");
         } else if (cmd == "PUMP_ON") {
             glob_pump_state = true;
+            espnow_send_command(glob_fan_state, glob_pump_state);
             Serial.println("[CMD] Pump switched ON");
         } else if (cmd == "PUMP_OFF") {
             glob_pump_state = false;
+            espnow_send_command(glob_fan_state, glob_pump_state);
             Serial.println("[CMD] Pump switched OFF");
         } else if (cmd == "LED_ON") {
             glob_light_state = true;
@@ -69,6 +110,17 @@ void loop() {
             glob_light_state = false;
             digitalWrite(LED_PIN, LOW);
             Serial.println("[CMD] Grow Light switched OFF");
+        } else if (cmd.startsWith("SLAVE_CMD|")) {
+            // Format: SLAVE_CMD|<MAC>|<fan|pump|lcd>|<0|1>
+            int p1 = cmd.indexOf('|');
+            int p2 = cmd.indexOf('|', p1 + 1);
+            int p3 = cmd.indexOf('|', p2 + 1);
+            if (p1 > 0 && p2 > p1 && p3 > p2) {
+                String mac = cmd.substring(p1 + 1, p2);
+                String target = cmd.substring(p2 + 1, p3);
+                int state_val = cmd.substring(p3 + 1).toInt();
+                espnow_control_slave(mac.c_str(), target.c_str(), state_val);
+            }
         }
     }
     vTaskDelay(pdMS_TO_TICKS(50));

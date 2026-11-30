@@ -40,7 +40,7 @@ class GreenhouseGatewayAI:
         current_humi = self.humis[-1] if n > 0 else 75.0
         current_vpd = self.calculate_vpd(current_temp, current_humi)
 
-        if n < 5:
+        if n < 10:
             return {
                 "status": "warming_up",
                 "samples": n,
@@ -78,10 +78,10 @@ class GreenhouseGatewayAI:
         pred_vpd_60m = self.calculate_vpd(pred_temp_60m, pred_humi_60m)
 
         # 3. Anomaly & Risk Detection
-        # Thermal shock: Temperature rising or falling faster than 0.5 °C/min
-        thermal_shock = abs(temp_rate) > 0.4
-        # Dew risk: Humidity approaching saturation with negative temp drift
-        dew_risk = (current_humi > 88.0 and temp_rate < -0.1) or (pred_humi_60m > 95.0)
+        # Thermal shock: Temperature rising or falling faster than 1.0 °C/min
+        thermal_shock = abs(temp_rate) > 1.0
+        # Dew risk: Humidity approaching saturation with negative temp drift or > 92%
+        dew_risk = (current_humi > 88.0 and temp_rate < -0.1) or (current_humi > 92.0)
 
         return {
             "status": "ready",

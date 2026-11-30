@@ -13,13 +13,14 @@ serial:
   baudrate: 115200
   timeout: 1.0
   auto_detect: true
+  require_hardware: false      # true: Chỉ lấy số liệu từ mạch thật | false: Tự giả lập khi chưa có mạch
 
 ai:
   sample_interval_sec: 2
   prediction_horizon_minutes: 60
-  temp_high_threshold: 32.0
+  temp_high_threshold: 33.0
   temp_low_threshold: 18.0
-  humi_high_threshold: 90.0
-  humi_low_threshold: 55.0
-  vpd_high_threshold: 1.4
-  vpd_low_threshold: 0.5
+  humi_high_threshold: 88.0
+  humi_low_threshold: 45.0
+  vpd_high_threshold: 1.8
+  vpd_low_threshold: 0.45

@@ -35,6 +35,9 @@ extern bool glob_light_state;
 // Active Crop Profile
 extern CropType glob_active_crop;
 
+// FreeRTOS Mutex protecting cross-core telemetry & TinyML shared state
+extern SemaphoreHandle_t glob_data_mutex;
+
 // Function helpers
 float calculate_vpd(float temp, float humi);
 

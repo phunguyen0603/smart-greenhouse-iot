@@ -39,10 +39,10 @@ CROP_PROFILES = {
         "description": "Dưa lưới là cây nhiệt đới ưa nhiệt, nắng mạnh. Giai đoạn tạo lưới và chín cần kiểm soát độ ẩm chặt chẽ để tránh nứt vỏ quả và đọng sương rỉ sắt."
     },
     "General Greenhouse": {
-        "temp_opt": (22.0, 28.0),
-        "humi_opt": (65.0, 80.0),
-        "vpd_opt": (0.8, 1.2),
-        "description": "Mô hình tiêu chuẩn duy trì cân bằng thoát hơi nước qua khí khổng và vận chuyển dòng nhựa luyện."
+        "temp_opt": (20.0, 32.0),
+        "humi_opt": (45.0, 85.0),
+        "vpd_opt": (0.45, 1.80),
+        "description": "Mô hình nhà kính nhiệt đới tiêu chuẩn (CEA/FAO) duy trì cân bằng thoát hơi nước qua khí khổng và vận chuyển dòng nhựa luyện."
     }
 }
 

@@ -55,9 +55,14 @@ void load_slaves_from_nvs() {
 
         glob_slaves[i].is_paired = true;
         glob_slaves[i].last_seen_ms = 0;
+        glob_slaves[i].caps_mask = 0;
+        glob_slaves[i].temp = 0.0f;
+        glob_slaves[i].humi = 0.0f;
         glob_slaves[i].sensor_val = 0.0f;
         glob_slaves[i].fan_status = false;
+        glob_slaves[i].fan_speed = 0;
         glob_slaves[i].pump_status = false;
+        glob_slaves[i].lcd_status = true;
 
         // Đăng ký peer với ESP-NOW
         if (!esp_now_is_peer_exist(glob_slaves[i].mac)) {
@@ -134,7 +139,9 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             strncpy(ack_msg.device_id, MASTER_NODE_ID, sizeof(ack_msg.device_id));
             strncpy(ack_msg.target_id, msg.device_id, sizeof(ack_msg.target_id));
             ack_msg.fan = glob_slaves[existing_idx].fan_status;
+            ack_msg.fan_speed = glob_slaves[existing_idx].fan_speed;
             ack_msg.pump = glob_slaves[existing_idx].pump_status;
+            ack_msg.lcd = glob_slaves[existing_idx].lcd_status;
             ack_msg.timestamp = millis();
 
             esp_now_send(mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
@@ -162,19 +169,23 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
         int idx = find_slave_index(mac);
         if (idx >= 0) {
             glob_slaves[idx].last_seen_ms = millis();
+            glob_slaves[idx].caps_mask = msg.caps_mask;
+            glob_slaves[idx].temp = msg.temp;
+            glob_slaves[idx].humi = msg.humi;
+            glob_slaves[idx].sensor_val = msg.soil; // Độ ẩm đất riêng của node
             glob_slaves[idx].fan_status = msg.fan;
+            glob_slaves[idx].fan_speed = msg.fan_speed;
             glob_slaves[idx].pump_status = msg.pump;
-            glob_slaves[idx].sensor_val = msg.temp; // Lưu độ ẩm đất riêng của node
+            glob_slaves[idx].lcd_status = msg.lcd;
 
             if (msg.msg_type == MSG_HEARTBEAT || msg.msg_type == MSG_SLAVE_STATUS) {
                 static uint32_t last_hb_print = 0;
                 if (millis() - last_hb_print > 5000) {
                     last_hb_print = millis();
-                    Serial.printf("[ESP-NOW] ❤️ Nhận Heartbeat từ %s [%s]: Đất=%.1f%%, Fan=%s, Pump=%s [ALIVE]\n",
-                                  msg.device_id, mac_str,
-                                  msg.temp,
-                                  msg.fan ? "ON" : "OFF",
-                                  msg.pump ? "ON" : "OFF");
+                    Serial.printf("[ESP-NOW] Heartbeat %s [%s]: Caps=0x%02X T=%.1fC H=%.1f%% Soil=%.0f%% Fan=%d Pump=%d LCD=%d\n",
+                                  msg.device_id, mac_str, msg.caps_mask,
+                                  msg.temp, msg.humi, msg.soil,
+                                  msg.fan ? 1 : 0, msg.pump ? 1 : 0, msg.lcd ? 1 : 0);
                 }
             }
         } else {
@@ -220,8 +231,13 @@ bool espnow_accept_slave(const char *mac_str) {
         memcpy(glob_slaves[idx].mac, target_mac, 6);
         strncpy(glob_slaves[idx].device_id, glob_pending_slaves[pend_idx].device_id, sizeof(glob_slaves[idx].device_id));
         strncpy(glob_slaves[idx].role, "Actuator", sizeof(glob_slaves[idx].role));
+        glob_slaves[idx].caps_mask = 0;
+        glob_slaves[idx].temp = 0.0f;
+        glob_slaves[idx].humi = 0.0f;
         glob_slaves[idx].fan_status = false;
+        glob_slaves[idx].fan_speed = 0;
         glob_slaves[idx].pump_status = false;
+        glob_slaves[idx].lcd_status = true;
         glob_slaves[idx].sensor_val = 0.0f;
         glob_slaves[idx].last_seen_ms = millis();
         glob_slaves[idx].is_paired = true;
@@ -238,6 +254,7 @@ bool espnow_accept_slave(const char *mac_str) {
     strncpy(ack_msg.target_id, glob_pending_slaves[pend_idx].device_id, sizeof(ack_msg.target_id));
     ack_msg.fan = false;
     ack_msg.pump = false;
+    ack_msg.lcd = true;
     ack_msg.timestamp = millis();
 
     esp_now_send(target_mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
@@ -306,11 +323,23 @@ bool espnow_control_slave(const char *mac_str, const char *target, int state_or_
 
     // Cập nhật trạng thái riêng của Slave này
     if (strcmp(target, "fan") == 0) {
-        if (state_or_toggle < 0) glob_slaves[idx].fan_status = !glob_slaves[idx].fan_status;
-        else glob_slaves[idx].fan_status = (state_or_toggle != 0);
+        if (state_or_toggle < 0) {
+            glob_slaves[idx].fan_status = !glob_slaves[idx].fan_status;
+            glob_slaves[idx].fan_speed = glob_slaves[idx].fan_status ? 100 : 0;
+        } else if (state_or_toggle <= 1) {
+            glob_slaves[idx].fan_status = (state_or_toggle != 0);
+            glob_slaves[idx].fan_speed = glob_slaves[idx].fan_status ? 100 : 0;
+        } else {
+            uint8_t spd = (uint8_t)constrain(state_or_toggle, 0, 100);
+            glob_slaves[idx].fan_speed = spd;
+            glob_slaves[idx].fan_status = (spd > 0);
+        }
     } else if (strcmp(target, "pump") == 0) {
         if (state_or_toggle < 0) glob_slaves[idx].pump_status = !glob_slaves[idx].pump_status;
         else glob_slaves[idx].pump_status = (state_or_toggle != 0);
+    } else if (strcmp(target, "lcd") == 0) {
+        if (state_or_toggle < 0) glob_slaves[idx].lcd_status = !glob_slaves[idx].lcd_status;
+        else glob_slaves[idx].lcd_status = (state_or_toggle != 0);
     }
 
     // Đóng gói bản tin lệnh riêng biệt gửi tới Node con
@@ -320,7 +349,9 @@ bool espnow_control_slave(const char *mac_str, const char *target, int state_or_
     strncpy(cmd.device_id, MASTER_NODE_ID, sizeof(cmd.device_id));
     strncpy(cmd.target_id, glob_slaves[idx].device_id, sizeof(cmd.target_id));
     cmd.fan = glob_slaves[idx].fan_status;
+    cmd.fan_speed = glob_slaves[idx].fan_speed;
     cmd.pump = glob_slaves[idx].pump_status;
+    cmd.lcd = glob_slaves[idx].lcd_status;
     cmd.timestamp = millis();
 
     // Gửi trực tiếp Unicast đến MAC của Node con này
@@ -379,7 +410,9 @@ void espnow_send_command(bool fan, bool pump) {
     msg.vpd = glob_vpd;
     msg.ai_state = glob_ai_state;
     msg.fan = fan;
+    msg.fan_speed = fan ? 100 : 0;
     msg.pump = pump;
+    msg.lcd = true;
     msg.timestamp = millis();
 
     // Broadcast cho các thiết bị lắng nghe

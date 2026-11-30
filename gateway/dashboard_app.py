@@ -88,56 +88,18 @@ def get_telemetry_df():
     return df, False
 
 
-# ================= SIDEBAR: TOPOLOGY FILTER & ACTUATORS =================
+# ================= SIDEBAR: CROP PROFILE & SYSTEM STATUS =================
 st.sidebar.title("🌱 Greenhouse Center")
 st.sidebar.caption("Custom Dashboard (N06) | Local Gateway (T10)")
 
-gateways = store.get_gateways()
-gw_ids = [g["gateway_id"] for g in gateways]
-selected_gw = st.sidebar.selectbox("Gateway", gw_ids if gw_ids else ["GW-PC-01"])
-
-masters = store.get_masters(selected_gw)
-master_ids = [m["master_id"] for m in masters]
-selected_master = st.sidebar.selectbox("MasterNode", master_ids if master_ids else ["MASTER-ZONE-A"])
-
-nodes = store.get_nodes(selected_master)
-node_ids = [n["node_id"] for n in nodes]
-selected_node = st.sidebar.selectbox("Active Node", node_ids if node_ids else [DEFAULT_SUB_DEVICE])
+selected_gw = "GW-PC-01"
+selected_master = "MASTER-ZONE-A"
+selected_node = DEFAULT_SUB_DEVICE
 
 selected_crop = st.sidebar.selectbox(
     "Crop Profile",
     ["General Greenhouse", "Strawberry (Dâu tây)", "Orchid (Hoa Lan)", "Mushroom (Nhà Nấm)", "Cantaloupe (Dưa lưới)"],
 )
-
-st.sidebar.divider()
-st.sidebar.subheader(f"Actuator Control ({selected_node})")
-
-node_info = next((n for n in nodes if n["node_id"] == selected_node), None)
-cur_fan = bool(node_info["fan_state"]) if node_info else False
-cur_pump = bool(node_info["pump_state"]) if node_info else False
-cur_light = bool(node_info["light_state"]) if node_info else True
-
-fan_toggle = st.sidebar.toggle("Ventilation FAN", value=cur_fan, key="sb_fan")
-pump_toggle = st.sidebar.toggle("Irrigation PUMP", value=cur_pump, key="sb_pump")
-light_toggle = st.sidebar.toggle("Grow LIGHT", value=cur_light, key="sb_light")
-
-if fan_toggle != cur_fan:
-    store.update_node_actuators(selected_node, fan=fan_toggle)
-    store.enqueue_command(selected_node, "setStateFAN", fan_toggle)
-    store.record_event(selected_node, selected_master, "ACTUATOR_RPC", "INFO", f"[Custom Dashboard] Quạt -> {'ON' if fan_toggle else 'OFF'}")
-    st.sidebar.success(f"FAN -> {'ON' if fan_toggle else 'OFF'}")
-
-if pump_toggle != cur_pump:
-    store.update_node_actuators(selected_node, pump=pump_toggle)
-    store.enqueue_command(selected_node, "setStatePUMP", pump_toggle)
-    store.record_event(selected_node, selected_master, "ACTUATOR_RPC", "INFO", f"[Custom Dashboard] Bơm -> {'ON' if pump_toggle else 'OFF'}")
-    st.sidebar.success(f"PUMP -> {'ON' if pump_toggle else 'OFF'}")
-
-if light_toggle != cur_light:
-    store.update_node_actuators(selected_node, light=light_toggle)
-    store.enqueue_command(selected_node, "setStateLED", light_toggle)
-    store.record_event(selected_node, selected_master, "ACTUATOR_RPC", "INFO", f"[Custom Dashboard] Đèn -> {'ON' if light_toggle else 'OFF'}")
-    st.sidebar.success(f"LIGHT -> {'ON' if light_toggle else 'OFF'}")
 
 st.sidebar.divider()
 auto_refresh = st.sidebar.toggle("Live Auto-Refresh (3s)", value=True)
@@ -147,7 +109,7 @@ st.sidebar.metric("Offline Buffer (SQLite)", f"{buffered_cnt} pkts")
 
 # ================= MAIN HEADER =================
 st.title("🌱 Smart Greenhouse — Custom Control & Event Center")
-st.caption(f"Hierarchy: **{selected_gw}** ➔ **{selected_master}** ➔ **{selected_node}** | Crop: **{selected_crop}**")
+st.caption(f"Master Gateway: **{DEFAULT_SUB_DEVICE}** | Crop Profile: **{selected_crop}**")
 
 tab1, tab2, tab3, tab4 = st.tabs([
     "📈 Real-Time Monitor (T10)",
@@ -174,7 +136,7 @@ with tab1:
         c1, c2, c3, c4 = st.columns(4)
         c1.metric("Air Temperature", f"{latest['temperature']:.2f} °C", delta=f"{latest['temperature'] - prev['temperature']:+.2f} °C")
         c2.metric("Air Humidity", f"{latest['humidity']:.1f} %", delta=f"{latest['humidity'] - prev['humidity']:+.2f} %")
-        c3.metric("VPD Index", f"{latest['vpd']:.3f} kPa", help="Vùng tối ưu: 0.8 – 1.2 kPa")
+        c3.metric("VPD Index", f"{latest['vpd']:.3f} kPa", help="Vùng tối ưu: 0.45 – 1.80 kPa")
         c4.markdown(f"**Edge AI (TinyML):**<br><span class='{ai_cls}' style='font-size: 22px;'>{ai_str}</span>", unsafe_allow_html=True)
 
         st.divider()
@@ -185,6 +147,106 @@ with tab1:
         with g2:
             st.subheader("Vapor Pressure Deficit (VPD)")
             st.line_chart(df.set_index("timestamp")[["vpd"]])
+
+        st.divider()
+        st.subheader("📡 ESP-NOW Slave Nodes (Tự nhận diện phần cứng sau khi ghép nối Webserver)")
+        esp_slaves = store.get_espnow_slaves()
+        if not esp_slaves:
+            st.info(
+                "Chưa có Node Slave ESP-NOW nào được ghép nối. "
+                "Hãy kết nối Wi-Fi `SmartGreenhouse-AP` (`192.168.4.1`) trên Master để bấm **Chấp nhận kết nạp**, "
+                "sau đó Node Slave và các cảm biến/thiết bị đang cắm sẽ tự động hiển thị tại đây."
+            )
+        else:
+            for s in esp_slaves:
+                mac = s["mac"]
+                caps = int(s.get("caps_mask", 0))
+                has_dht = (caps & 1) != 0
+                has_lcd = (caps & 2) != 0
+                has_fan = (caps & 4) != 0
+                has_pump = (caps & 8) != 0
+                has_soil = (caps & 16) != 0
+                is_online = bool(s.get("online", 0))
+
+                cap_tags = []
+                if has_dht:
+                    cap_tags.append("🌡️ DHT20")
+                if has_lcd:
+                    cap_tags.append("📟 LCD")
+                if has_soil:
+                    cap_tags.append("🌱 Độ ẩm đất")
+                if has_fan:
+                    cap_tags.append("🌀 Quạt (0/1)")
+                if has_pump:
+                    cap_tags.append("💧 Máy bơm (0/1)")
+                caps_label = " · ".join(cap_tags) if cap_tags else "Chưa phát hiện thiết bị ngoại vi"
+
+                with st.container(border=True):
+                    h1, h2 = st.columns([3, 1])
+                    h1.markdown(f"**🌿 {s['device_id']}** (`{mac}`)  \n{caps_label}")
+                    h2.markdown("🟢 **ONLINE**" if is_online else "🔴 **OFFLINE**")
+
+                    # Hiển thị cảm biến chỉ khi Slave có cắm cảm biến tương ứng
+                    sensor_cols = []
+                    if has_dht:
+                        sensor_cols.extend(["dht_t", "dht_h"])
+                    if has_soil:
+                        sensor_cols.append("soil")
+                    if sensor_cols:
+                        sc = st.columns(len(sensor_cols))
+                        idx_c = 0
+                        if has_dht:
+                            sc[idx_c].metric("DHT20 Nhiệt độ", f"{s['temperature']:.1f} °C")
+                            sc[idx_c + 1].metric("DHT20 Độ ẩm", f"{s['humidity']:.1f} %")
+                            idx_c += 2
+                        if has_soil:
+                            sc[idx_c].metric("Độ ẩm đất", f"{s['soil_moisture']:.1f} %")
+
+                    # Hiển thị điều khiển theo loại thiết bị đang cắm trên Slave
+                    if has_fan:
+                        cur_spd = int(s.get("fan_speed", 100 if s.get("fan_state", 0) else 0))
+                        new_spd = st.slider(
+                            "🌀 Quạt PWM (%)",
+                            min_value=0,
+                            max_value=100,
+                            value=cur_spd,
+                            step=10,
+                            disabled=not is_online,
+                            key=f"slave_ctrl_{mac}_fan_pwm",
+                        )
+                        if new_spd != cur_spd and is_online:
+                            store.update_espnow_slave_state(mac, fan_speed=new_spd)
+                            store.enqueue_command(
+                                mac,
+                                "SLAVE_CMD",
+                                {"mac": mac, "target": "fan", "state": new_spd},
+                            )
+                            st.toast(f"Đã gửi {s['device_id']} -> FAN PWM={new_spd}%")
+
+                    ctrl_items = []
+                    if has_pump:
+                        ctrl_items.append(("pump", "💧 Máy bơm (0/1)", "pump_state"))
+                    if has_lcd:
+                        ctrl_items.append(("lcd", "📟 Đèn nền LCD (0/1)", "lcd_state"))
+
+                    if ctrl_items:
+                        cc = st.columns(len(ctrl_items))
+                        for ci, (target_key, label, db_col) in enumerate(ctrl_items):
+                            cur_val = bool(s.get(db_col, 0))
+                            new_val = cc[ci].toggle(
+                                label,
+                                value=cur_val,
+                                disabled=not is_online,
+                                key=f"slave_ctrl_{mac}_{target_key}",
+                            )
+                            if new_val != cur_val and is_online:
+                                store.update_espnow_slave_state(mac, **{target_key: new_val})
+                                store.enqueue_command(
+                                    mac,
+                                    "SLAVE_CMD",
+                                    {"mac": mac, "target": target_key, "state": 1 if new_val else 0},
+                                )
+                                st.toast(f"Đã gửi {s['device_id']} -> {target_key.upper()}={1 if new_val else 0}")
 
     if auto_refresh:
         @st.fragment(run_every=3)

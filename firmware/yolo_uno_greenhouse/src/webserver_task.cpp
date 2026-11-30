@@ -245,7 +245,13 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
             const badgeBorder = isAlive ? '#c8e6c9' : '#ffcdd2';
             const badgeDot = isAlive ? '<span class="dot-online"></span>' : '<span class="dot-offline"></span>';
             const badgeText = isAlive ? 'ĐANG HOẠT ĐỘNG (' + s.age_s + 's trước)' : 'MẤT LIÊN LẠC (' + s.age_s + 's trước)';
-            const sensorVal = s.sensor.toFixed(1);
+            const sensorVal = (typeof s.soil === 'number' ? s.soil : s.sensor).toFixed(1);
+            const caps = (typeof s.caps === 'number') ? s.caps : 0;
+            const hasDht = (caps & 1) !== 0;
+            const hasLcd = (caps & 2) !== 0;
+            const hasFan = (caps & 4) !== 0;
+            const hasPump = (caps & 8) !== 0;
+            const hasSoil = (caps & 16) !== 0;
 
             html += '<div class="slave-card" style="' + cardBorder + '">';
             html += '  <div style="display:flex; justify-content:space-between; align-items:center;">';
@@ -260,30 +266,44 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
               html += '  <div style="background:#fff3e0; color:#e65100; border:1px solid #ffe0b2; padding:8px 10px; border-radius:6px; font-size:11px; margin:10px 0; font-weight:600;">⚠️ Node không gửi Heartbeat (> 30s). Thiết bị có thể đã tắt nguồn hoặc mất kết nối!</div>';
             }
 
-            // Dữ liệu cảm biến riêng của Node này
-            html += '  <div style="margin:10px 0; background:' + (isAlive ? '#f0f4f8' : '#f5f5f5') + '; border-radius:6px; padding:10px;">';
-            html += '    <div style="display:flex; justify-content:space-between; font-size:12px;">';
-            html += '      <span>Độ ẩm đất (Khu vực riêng):</span>';
-            html += '      <b style="color:' + (isAlive ? '#0277bd' : '#999') + '; font-size:14px;">' + sensorVal + '%</b>';
-            html += '    </div>';
-            html += '    <div class="progress-bar"><div class="progress-fill" style="width:' + Math.min(100, Math.max(0, sensorVal)) + '%; background:' + (isAlive ? '#0288d1' : '#bbb') + ';"></div></div>';
-            html += '  </div>';
-
-            // Cụm nút điều khiển riêng biệt cho Node này
-            html += '  <div style="font-size:11px; font-weight:600; color:#555; margin-bottom:6px;">ĐIỀU KHIỂN RIÊNG CHO NODE NÀY:</div>';
-            html += '  <div class="actuators">';
-            if (isAlive) {
-              html += '    <button class="btn ' + (s.fan ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'fan\')">';
-              html += '      QUẠT: ' + (s.fan ? 'BẬT' : 'TẮT');
-              html += '    </button>';
-              html += '    <button class="btn ' + (s.pump ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'pump\')">';
-              html += '      BƠM: ' + (s.pump ? 'BẬT' : 'TẮT');
-              html += '    </button>';
-            } else {
-              html += '    <button class="btn" style="background:#eee; color:#999; cursor:not-allowed;" onclick="alert(\'Không thể điều khiển: Node con đang mất kết nối (Offline)!\')">QUẠT: OFFLINE</button>';
-              html += '    <button class="btn" style="background:#eee; color:#999; cursor:not-allowed;" onclick="alert(\'Không thể điều khiển: Node con đang mất kết nối (Offline)!\')">BƠM: OFFLINE</button>';
+            if (hasDht) {
+              html += '  <div class="grid" style="margin:10px 0 6px;">';
+              html += '    <div class="metric"><div class="val" style="font-size:18px;">' + Number(s.temp || 0).toFixed(1) + '&deg;C</div><div class="label">DHT20 Nhiệt độ</div></div>';
+              html += '    <div class="metric"><div class="val" style="font-size:18px;">' + Number(s.humi || 0).toFixed(1) + '%</div><div class="label">DHT20 Độ ẩm</div></div>';
+              html += '  </div>';
             }
-            html += '  </div>';
+
+            if (hasSoil) {
+              html += '  <div style="margin:10px 0; background:' + (isAlive ? '#f0f4f8' : '#f5f5f5') + '; border-radius:6px; padding:10px;">';
+              html += '    <div style="display:flex; justify-content:space-between; font-size:12px;">';
+              html += '      <span>Độ ẩm đất (Cảm biến đất):</span>';
+              html += '      <b style="color:' + (isAlive ? '#0277bd' : '#999') + '; font-size:14px;">' + sensorVal + '%</b>';
+              html += '    </div>';
+              html += '    <div class="progress-bar"><div class="progress-fill" style="width:' + Math.min(100, Math.max(0, sensorVal)) + '%; background:' + (isAlive ? '#0288d1' : '#bbb') + ';"></div></div>';
+              html += '  </div>';
+            }
+
+            if (hasFan || hasPump || hasLcd) {
+              html += '  <div style="font-size:11px; font-weight:600; color:#555; margin:8px 0 6px;">ĐIỀU KHIỂN THIẾT BỊ ĐÃ NHẬN DIỆN:</div>';
+              html += '  <div class="actuators">';
+              if (isAlive) {
+                if (hasFan) {
+                  const fSpd = (typeof s.fan_speed === 'number') ? s.fan_speed : (s.fan ? 100 : 0);
+                  html += '    <button class="btn ' + (s.fan ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'fan\')">QUẠT PWM: ' + (s.fan ? fSpd + '%' : '0%') + '</button>';
+                }
+                if (hasPump) {
+                  html += '    <button class="btn ' + (s.pump ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'pump\')">BƠM: ' + (s.pump ? '1 (ON)' : '0 (OFF)') + '</button>';
+                }
+                if (hasLcd) {
+                  html += '    <button class="btn ' + (s.lcd ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'lcd\')">LCD: ' + (s.lcd ? '1 (ON)' : '0 (OFF)') + '</button>';
+                }
+              } else {
+                html += '    <button class="btn" style="background:#eee; color:#999; cursor:not-allowed;" onclick="alert(\'Node con đang mất kết nối (Offline)!\')">THIẾT BỊ: OFFLINE</button>';
+              }
+              html += '  </div>';
+            } else if (isAlive) {
+              html += '  <div style="font-size:11px; color:#888; margin:8px 0;">Chưa phát hiện thiết bị ngoại vi nào đang cắm trên Node con này.</div>';
+            }
 
             // Nút XÓA NODE trực tiếp ngay trên thẻ Màn hình chính
             html += '  <div style="margin-top:12px; padding-top:10px; border-top:1px solid #eee; display:flex; justify-content:space-between; align-items:center;">';
@@ -421,10 +441,16 @@ static void handle_slaves() {
         json += "\"id\":\"" + String(glob_slaves[i].device_id) + "\",";
         json += "\"mac\":\"" + String(mac_str) + "\",";
         json += "\"role\":\"" + String(glob_slaves[i].role) + "\",";
+        json += "\"caps\":" + String(glob_slaves[i].caps_mask) + ",";
         json += "\"age_s\":" + String(age_s) + ",";
         json += "\"online\":" + String(online ? "true" : "false") + ",";
+        json += "\"temp\":" + String(glob_slaves[i].temp, 1) + ",";
+        json += "\"humi\":" + String(glob_slaves[i].humi, 1) + ",";
+        json += "\"soil\":" + String(glob_slaves[i].sensor_val, 1) + ",";
         json += "\"fan\":" + String(glob_slaves[i].fan_status ? "true" : "false") + ",";
+        json += "\"fan_speed\":" + String(glob_slaves[i].fan_speed) + ",";
         json += "\"pump\":" + String(glob_slaves[i].pump_status ? "true" : "false") + ",";
+        json += "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + ",";
         json += "\"sensor\":" + String(glob_slaves[i].sensor_val, 1);
         json += "}";
     }

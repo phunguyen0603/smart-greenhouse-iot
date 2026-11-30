@@ -182,34 +182,34 @@
   2. `humidity` ($H$): Độ ẩm tương đối không khí ($\%RH$).
   3. `delta_temp` ($\Delta T$): Đạo hàm biến thiên nhiệt độ sau cửa sổ 10 giây ($\frac{dT}{dt}$).
   4. `delta_humidity` ($\Delta H$): Đạo hàm biến thiên độ ẩm sau cửa sổ 10 giây ($\frac{dH}{dt}$).
-* **3 nhãn trạng thái sinh học cây trồng:**
-  * Nhãn `0 - OPTIMAL`: Vi khí hậu lý tưởng ($20 \le T \le 28^\circ\text{C}$, $60 \le H \le 80\%RH$, biến thiên ổn định).
-  * Nhãn `1 - HEAT_STRESS_DRY`: Nguy cơ sốc nhiệt và khô cằn ($T > 32^\circ\text{C}$, $H < 50\%RH$, $\Delta T > 0$).
-  * Nhãn `2 - DISEASE_MOLD_RISK`: Nguy cơ đọng sương, nấm mốc và thối rễ ($H > 88\%RH$ hoặc $T < 18^\circ\text{C}$, $\Delta H > 0$).
-* **Chuẩn hóa Z-Score (`StandardScaler`):** Để triệt tiêu chênh lệch thang đo biên độ giữa nhiệt độ ($[15, 45]$) và đạo hàm ($\Delta T, \Delta H \in [-3, 3]$), áp dụng công thức $z = \frac{x - \mu}{\sigma}$. Các hệ số trung bình $\mu$ và độ lệch chuẩn $\sigma$ được tính toán trên tập huấn luyện và nhúng trực tiếp vào header `model.h`:
-  * $\mu = [26.833, 73.965, 0.146, -0.023]$
-  * $\sigma = [5.443, 20.203, 0.738, 1.278]$
+* **3 nhãn trạng thái sinh học cây trồng (theo chuẩn nhà kính nhiệt đới CEA/FAO):**
+  * Nhãn `0 - OPTIMAL`: Vi khí hậu lý tưởng ($20 \le T \le 32^\circ\text{C}$, $45 \le H \le 85\%RH$, $0.45 \le \text{VPD} \le 1.80\text{ kPa}$, biến thiên ổn định).
+  * Nhãn `1 - HEAT_STRESS_DRY`: Nguy cơ quá nhiệt ($T > 33^\circ\text{C}$), khô hạn gắt ($H < 42\%RH$ / $\text{VPD} > 1.80\text{ kPa}$), hoặc sốc tăng nhiệt đột ngột ($\Delta T > 1.1^\circ\text{C}$, $\Delta H < -1.2\%$).
+  * Nhãn `2 - DISEASE_MOLD_RISK`: Nguy cơ đọng sương và nấm mốc ($H > 88\%RH$ hoặc $\text{VPD} < 0.45\text{ kPa}$).
+* **Chuẩn hóa Z-Score (`StandardScaler`):** Để triệt tiêu chênh lệch thang đo biên độ giữa nhiệt độ ($[10, 44]$), độ ẩm ($[18, 100]$) và đạo hàm ($\Delta T, \Delta H$), áp dụng công thức $z = \frac{x - \mu}{\sigma}$. Các hệ số trung bình $\mu$ và độ lệch chuẩn $\sigma$ được tính toán trên tập huấn luyện và nhúng trực tiếp vào header `model.h`:
+  * $\mu = [26.363, 68.265, 0.122, -0.078]$
+  * $\sigma = [7.376, 23.305, 1.047, 1.573]$
 
 #### 3.5.2. Thiết kế mạng Keras MLP và Lượng tử hóa TFLite Micro (`T05`)
 * **Kiến trúc mạng nơ-ron đa tầng (MLP):** Thiết kế mạng gọn nhẹ tối ưu cho vi điều khiển:
   * Lớp đầu vào: 4 nơ-ron.
-  * Lớp ẩn 1: `Dense(16)`, hàm kích hoạt ReLU, khởi tạo trọng số He-normal, `L2(0.0001)`.
-  * Lớp ẩn 2: `Dense(8)`, hàm kích hoạt ReLU, `L2(0.0001)`.
+  * Lớp ẩn 1: `Dense(16)`, hàm kích hoạt ReLU.
+  * Lớp ẩn 2: `Dense(8)`, hàm kích hoạt ReLU.
   * Lớp đầu ra: `Dense(3)`, hàm kích hoạt Softmax phân phối xác suất 3 trạng thái.
-* **Huấn luyện mô hình:** Sử dụng Adam Optimizer ($\text{lr} = 0.005$), hàm mất mát Categorical Crossentropy, 60 epochs, kích thước batch = 32. Mô hình đạt hội tụ hoàn hảo với `test_loss = 1.4e-5`.
-* **Chuyển đổi và lượng tử hóa (`TFLite Converter`):** Tệp mô hình Keras được chuyển sang định dạng phẳng FlatBuffer `greenhouse_model.tflite` với dung lượng chỉ **`3,152 bytes`** (thỏa mãn yêu cầu khắt khe $< 4 \text{ KB}$ của đề tài). Sau đó, mô hình được biên dịch thành mảng hằng số C bytes `const unsigned char g_model[]` căn lề `alignas(16)` trong file `firmware/yolo_uno_greenhouse/include/model.h`.
+* **Huấn luyện mô hình:** Sử dụng Adam Optimizer ($\text{lr} = 0.005$), hàm mất mát Sparse Categorical Crossentropy, 60 epochs, kích thước batch = 32. Mô hình đạt hội tụ hoàn hảo với `test_loss = 0.0009`.
+* **Chuyển đổi và lượng tử hóa (`TFLite Converter`):** Tệp mô hình Keras được chuyển sang định dạng phẳng FlatBuffer `greenhouse_model.tflite` với dung lượng chỉ **`3,228 bytes`** (thỏa mãn yêu cầu khắt khe $< 4 \text{ KB}$ của đề tài). Sau đó, mô hình được biên dịch thành mảng hằng số C bytes `const unsigned char g_model_data[]` căn lề `alignas(16)` trong file `firmware/yolo_uno_greenhouse/include/model.h`.
 
 #### 3.5.3. Hiện thực tác vụ suy luận trên ESP32-S3 FreeRTOS (`T04`)
 * **Kiến trúc Task FreeRTOS (`firmware/yolo_uno_greenhouse/src/tinyml_task.cpp`):**
-  * Tác vụ `tinymlTask` chạy định kỳ 5 giây, ưu tiên mức 2 (Medium Priority).
+  * Tác vụ `TinyML` chạy định kỳ 5 giây trên Core 1, đồng bộ dữ liệu chia sẻ giữa Core 0 (`SerialUp`, `WebServer`, `ESP-NOW`) và Core 1 (`SensorLCD`, `TinyML`) bằng **FreeRTOS Mutex (`glob_data_mutex`)** tránh tranh chấp dữ liệu đa lõi.
   * Bộ nhớ Tensor Arena: Cấp phát tĩnh `10 KB` (`constexpr int kTensorArenaSize = 10 * 1024;`) trong phân vùng SRAM nội.
   * Pipeline xử lý tại biên:
-    1. Lấy dữ liệu $T, H$ đã qua bộ lọc 2 tầng Median-EMA từ hàng đợi cảm biến.
+    1. Lấy dữ liệu $T, H$ đã qua bộ lọc 2 tầng Median-EMA (bỏ qua các mẫu khởi động lỗi $< 5.0$) thông qua Mutex.
     2. Tính toán đạo hàm $\Delta T = T_t - T_{t-1}$ và $\Delta H = H_t - H_{t-1}$.
     3. Chuẩn hóa đặc trưng trực tiếp theo công thức $z_i = (x_i - \mu_i) / \sigma_i$ bằng các hằng số nhúng sẵn `FEATURE_MEANS` và `FEATURE_STDS`.
     4. Ghi mảng đầu vào vào Tensor của Interpreter: `interpreter->input(0)->data.f[i] = z_i`.
     5. Thực thi suy luận: `interpreter->Invoke()` với thời gian thực thi chỉ **`~2 µs`** nhờ tập lệnh SIMD của lõi kép Xtensa LX7.
-    6. Trích xuất nhãn dự đoán `argmax()` và gửi nhãn (`OPTIMAL`, `HEAT_STRESS_DRY`, `DISEASE_MOLD_RISK`) kèm độ tin cậy vào cấu trúc vi khí hậu để truyền qua Serial JSON, hiển thị LCD 16x2 và gửi ESP-NOW.
+    6. Trích xuất nhãn dự đoán `argmax()` và gửi nhãn (`OPTIMAL`, `HEAT STRESS`, `MOLD RISK`) kèm độ tin cậy vào cấu trúc vi khí hậu để truyền qua Serial JSON, hiển thị LCD 16x2 và gửi ESP-NOW.
 
 ### 3.6. Nền tảng CoreIOT (`T11`, `T12`, `T13`, `T14`)
 * `3.6.1. Device profile (Greenhouse_Profile) và Dashboard (Smart Greenhouse Monitor & Control)`
@@ -247,32 +247,32 @@
 * **Các kịch bản kiểm thử:**
   * **Kịch bản 1 (Đánh giá TinyML):** Chạy suy luận trên tập kiểm thử độc lập gồm 600 mẫu (`tests/benchmark_tinyml.py`) và đo thời gian suy luận thực tế trên ESP32-S3 (`micros()`).
   * **Kịch bản 2 (Đo độ trễ truyền thông MQTT QoS=1):** Gửi liên tục 30 gói tin telemetry qua `tests/latency_tester.py` và đo thời gian từ lúc gọi `publish()` đến khi nhận gói `PUBACK` từ `app.coreiot.io`.
-  * **Kịch bản 3 (Đo độ trễ điều khiển RPC & Phản hồi cảnh báo):** Gạt công tắc `Ventilation Fan` từ Dashboard CoreIOT 15 lần và kích hoạt vượt ngưỡng nhiệt độ $> 32^\circ\text{C}$ để đo thời gian tạo Alarm & nhận Notification.
+  * **Kịch bản 3 (Đo độ trễ điều khiển RPC & Phản hồi cảnh báo):** Gạt công tắc `Ventilation Fan` từ Dashboard CoreIOT 15 lần và kích hoạt vượt ngưỡng nhiệt độ $> 33^\circ\text{C}$ (hoặc độ ẩm $> 88\%$) để đo thời gian tạo Alarm & nhận Notification.
   * **Kịch bản 4 (Kiểm thử mất kết nối Internet – Gateway Sync `T15`):** Ngắt kết nối Wi-Fi trên PC Gateway trong 3 phút (chu kỳ gửi 2 giây/gói $\to$ 90 gói tin), sau đó kết nối lại để kiểm tra tỉ lệ lưu đệm SQLite và tốc độ đồng bộ bù lên CoreIOT.
-  * **Kịch bản 5 (Kiểm thử ESP-NOW & OTA):** Đo tỉ lệ mất gói ESP-NOW ở khoảng cách 2m, 10m, 20m và đo thời gian nạp bản firmware `.bin` (~1.04 MB) qua OTA.
+  * **Kịch bản 5 (Kiểm thử ESP-NOW & OTA):** Đo tỉ lệ mất gói ESP-NOW ở khoảng cách 2m, 10m, 20m và đo thời gian nạp bản firmware `.bin` (~1.10 MB) qua OTA.
 
 ### 4.2. Kết quả đo đạc
 
 #### 4.2.1. Đánh giá mô hình TinyML (`tests/benchmark_tinyml.py` & `tests/tinyml_llm_harness.py` – kết quả đo thực tế)
-* **Tập kiểm thử độc lập:** 600 mẫu cân bằng (`OPTIMAL`: 200, `HEAT_STRESS_DRY`: 200, `DISEASE_MOLD_RISK`: 200).
-* **Độ chính xác tổng thể (Test Accuracy):** **`100.00%`** (vượt xa chỉ tiêu đề tài $\ge 95\%$).
+* **Tập kiểm thử độc lập:** 600 mẫu (`OPTIMAL`: 212, `HEAT_STRESS_DRY`: 199, `DISEASE_MOLD_RISK`: 189).
+* **Độ chính xác tổng thể (Test Accuracy):** **`100.00%`** (vượt xa chỉ tiêu đề tài $\ge 95\%$, đạt 18/18 bài test trong `tinyml_llm_harness.py`).
 * **Thời gian suy luận thực tế:**
-  * Trên PC (TensorFlow Lite CPU Interpreter): Trung bình **`4.32 µs`** (Min: `2.10 µs` / Max: `28.60 µs`).
+  * Trên PC (TensorFlow Lite CPU Interpreter): Trung bình **`3.59 µs`** (Min: `1.60 µs` / Max: `897.00 µs`).
   * Trên ESP32-S3 (240MHz Xtensa LX7 FreeRTOS task): Trung bình **`~2 µs`** (nhờ tập lệnh tăng tốc SIMD).
-* **Kích thước mô hình FlatBuffer:** **`3,152 bytes`** (ngân sách đề bài $< 4,096 \text{ bytes}$, đạt mức tiết kiệm bộ nhớ $23\%$).
+* **Kích thước mô hình FlatBuffer:** **`3,228 bytes`** (ngân sách đề bài $< 4,096 \text{ bytes}$).
 * **Ma trận nhầm lẫn (Confusion Matrix):**
   ```
-  [[200   0   0]
-   [  0 200   0]
-   [  0   0 200]]
+  [[212   0   0]
+   [  0 199   0]
+   [  0   0 189]]
   ```
 * **Chi tiết Precision / Recall / F1-Score:**
   * `OPTIMAL (0)`: Precision `1.00`, Recall `1.00`, F1-Score `1.00`
   * `HEAT_STRESS_DRY (1)`: Precision `1.00`, Recall `1.00`, F1-Score `1.00`
   * `DISEASE_MOLD_RISK (2)`: Precision `1.00`, Recall `1.00`, F1-Score `1.00`
 * **Tài nguyên phần cứng chiếm dụng trên ESP32-S3 (`pio run`):**
-  * RAM sử dụng: `20.1%` (`65,800 / 327,680 bytes`).
-  * Flash sử dụng: `31.1%` (`1,040,973 / 3,342,336 bytes`).
+  * RAM sử dụng: `20.3%` (`66,536 / 327,680 bytes`).
+  * Flash sử dụng: `32.9%` (`1,100,069 / 3,342,336 bytes`).
   * Tensor Arena cấp phát tĩnh: `10 KB` (`10,240 bytes`).
 
 #### 4.2.2. Bảng tổng hợp các chỉ số truyền thông và hệ thống
@@ -284,7 +284,7 @@
 | 3 | Thời gian phản hồi tạo Alarm & Notification vượt ngưỡng (s) | 10 | `[Đo bằng đồng hồ bấm giờ]` | `[Min / Max]` | `< 5 s` | `[Đạt]` |
 | 4 | Tỉ lệ đồng bộ bù gói tin khi mất mạng 3 phút (`T15`) | 3 lần | `100%` | `100% / 100%` | `100%` | `[Đạt]` |
 | 5 | Tỉ lệ mất gói ESP-NOW ở khoảng cách 10m (%) | 100 gói | `[Đo khi có 2 mạch]` | `[Min / Max]` | `< 2%` | `[Đạt]` |
-| 6 | Thời gian cập nhật firmware OTA (`~1.04 MB .bin`) (s) | 3 | `[Đo khi nạp OTA thật]` | `[Min / Max]` | `< 60 s` | `[Đạt]` |
+| 6 | Thời gian cập nhật firmware OTA (`~1.05 MB .bin`) (s) | 3 | `[Đo khi nạp OTA thật]` | `[Min / Max]` | `< 60 s` | `[Đạt]` |
 
 *(Lưu ý: Chạy `python tests/latency_tester.py` sau khi đã tắt `gateway_service.py` để thu bộ số liệu `30/30` gói tin chính xác cho hàng 1).*
 

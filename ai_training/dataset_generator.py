@@ -7,9 +7,9 @@ Generates synthetic agricultural data based on thermodynamic VPD formulas:
 - Delta Humidity (delta_RH): Rate of change (% / 5 min)
 
 Classes:
-- 0: OPTIMAL (Cân bằng vi khí hậu, cây quang hợp & thoát hơi nước tốt, VPD 0.8 - 1.2 kPa)
-- 1: HEAT_STRESS_DRY (Nhiệt độ cao hoặc ẩm thấp, nguy cơ sốc nhiệt & héo khô lá, VPD > 1.4 kPa)
-- 2: DISEASE_MOLD_RISK (Độ ẩm quá bão hòa >90% kéo dài, đọng sương, dễ phát sinh nấm bệnh/mốc, VPD < 0.5 kPa)
+- 0: OPTIMAL (Cân bằng vi khí hậu nhà kính nhiệt đới: T 20-32°C, RH 45-85%, VPD 0.45-1.80 kPa)
+- 1: HEAT_STRESS_DRY (Quá nhiệt T > 33°C, khô hạn gắt RH < 42% / VPD > 1.80 kPa, hoặc sốc tăng nhiệt đột ngột)
+- 2: DISEASE_MOLD_RISK (Quá ẩm RH > 88%, nguy cơ đọng sương và nấm bệnh/mốc, VPD < 0.45 kPa)
 """
 
 import os
@@ -29,34 +29,50 @@ def calculate_vpd(temp_c, rh_percent):
 
 def generate_sample(target_class):
     if target_class == 0:  # OPTIMAL
-        temp = random.uniform(22.0, 28.5)
-        rh = random.uniform(70.0, 85.0)
-        delta_t = random.uniform(-0.5, 0.5)
-        delta_rh = random.uniform(-1.0, 1.0)
+        while True:
+            temp = random.uniform(20.0, 32.0)
+            rh = random.uniform(46.0, 84.0)
+            if 0.45 <= calculate_vpd(temp, rh) <= 1.80:
+                break
+        delta_t = random.uniform(-0.4, 0.4)
+        delta_rh = random.uniform(-1.2, 1.2)
     elif target_class == 1:  # HEAT_STRESS_DRY
-        # Hot and/or dry
-        mode = random.choice(["hot_dry", "very_hot", "very_dry"])
-        if mode == "hot_dry":
-            temp = random.uniform(31.0, 38.0)
-            rh = random.uniform(35.0, 60.0)
-        elif mode == "very_hot":
-            temp = random.uniform(33.0, 40.0)
-            rh = random.uniform(50.0, 70.0)
-        else:
+        mode = random.choice(["overheat", "extreme_dry", "hot_and_dry", "dynamic_surge"])
+        if mode == "overheat":
+            temp = random.uniform(33.2, 44.0)
+            rh = random.uniform(30.0, 75.0)
+            delta_t = random.uniform(0.0, 2.0)
+            delta_rh = random.uniform(-2.5, 0.0)
+        elif mode == "extreme_dry":
+            while True:
+                temp = random.uniform(24.0, 32.5)
+                rh = random.uniform(18.0, 41.0)
+                if calculate_vpd(temp, rh) > 1.80 or rh < 42.0:
+                    break
+            delta_t = random.uniform(0.0, 1.5)
+            delta_rh = random.uniform(-2.5, 0.0)
+        elif mode == "dynamic_surge":
             temp = random.uniform(26.0, 32.0)
-            rh = random.uniform(30.0, 50.0)
-        delta_t = random.uniform(0.2, 1.8)     # Rising fast
-        delta_rh = random.uniform(-2.5, -0.2)  # Drying fast
+            rh = random.uniform(45.0, 75.0)
+            delta_t = random.uniform(1.1, 2.6)
+            delta_rh = random.uniform(-3.6, -1.2)
+        else:
+            temp = random.uniform(33.0, 44.0)
+            rh = random.uniform(18.0, 50.0)
+            delta_t = random.uniform(0.2, 2.5)
+            delta_rh = random.uniform(-3.5, -0.2)
     else:  # DISEASE_MOLD_RISK
-        # Stagnant, high humidity, dew risk
-        temp = random.uniform(18.0, 26.0)
-        rh = random.uniform(91.0, 99.5)
-        delta_t = random.uniform(-1.2, 0.2)
-        delta_rh = random.uniform(0.1, 2.5)    # Increasing humidity / saturation
+        while True:
+            temp = random.uniform(10.0, 31.5)
+            rh = random.uniform(88.5, 99.5)
+            if rh >= 88.0 or calculate_vpd(temp, rh) < 0.45:
+                break
+        delta_t = random.uniform(-2.0, 0.3)
+        delta_rh = random.uniform(0.0, 3.0)
 
     # Add minor sensor noise
-    temp += random.gauss(0, 0.2)
-    rh += random.gauss(0, 0.5)
+    temp += random.gauss(0, 0.15)
+    rh += random.gauss(0, 0.4)
     rh = max(10.0, min(100.0, rh))
 
     vpd = calculate_vpd(temp, rh)

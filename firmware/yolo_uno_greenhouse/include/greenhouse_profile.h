@@ -29,11 +29,11 @@ struct CropProfile {
 
 // Default profiles for different greenhouse applications
 static const CropProfile PROFILES[] = {
-    {"General",     20.0f, 30.0f, 70.0f, 85.0f, 0.8f, 1.2f},
-    {"Strawberry",  18.0f, 26.0f, 65.0f, 75.0f, 0.8f, 1.1f},
-    {"Orchid",      22.0f, 28.0f, 70.0f, 85.0f, 0.7f, 1.0f},
-    {"Mushroom",    24.0f, 28.0f, 80.0f, 92.0f, 0.3f, 0.6f},
-    {"Melon",       24.0f, 32.0f, 60.0f, 70.0f, 0.9f, 1.3f}
+    {"General",     20.0f, 32.0f, 45.0f, 85.0f, 0.45f, 1.80f},
+    {"Strawberry",  18.0f, 26.0f, 65.0f, 75.0f, 0.80f, 1.10f},
+    {"Orchid",      22.0f, 28.0f, 70.0f, 85.0f, 0.70f, 1.00f},
+    {"Mushroom",    24.0f, 28.0f, 80.0f, 92.0f, 0.30f, 0.60f},
+    {"Melon",       24.0f, 33.0f, 50.0f, 80.0f, 0.80f, 1.60f}
 };
 
 inline const char* getStateString(ClimateHealthState state) {

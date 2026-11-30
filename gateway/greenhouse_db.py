@@ -113,7 +113,25 @@ class GreenhouseStore:
                     processed INTEGER DEFAULT 0,
                     created_at INTEGER NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS espnow_slaves (
+                    mac TEXT PRIMARY KEY,
+                    device_id TEXT NOT NULL,
+                    online INTEGER DEFAULT 0,
+                    caps_mask INTEGER DEFAULT 0,
+                    temperature REAL DEFAULT 0.0,
+                    humidity REAL DEFAULT 0.0,
+                    soil_moisture REAL DEFAULT 0.0,
+                    fan_state INTEGER DEFAULT 0,
+                    fan_speed INTEGER DEFAULT 0,
+                    pump_state INTEGER DEFAULT 0,
+                    lcd_state INTEGER DEFAULT 1,
+                    updated_at_ms INTEGER NOT NULL
+                );
             """)
+            cols = [r["name"] for r in conn.execute("PRAGMA table_info(espnow_slaves)").fetchall()]
+            if "fan_speed" not in cols:
+                conn.execute("ALTER TABLE espnow_slaves ADD COLUMN fan_speed INTEGER DEFAULT 0")
 
     def _seed_default_topology(self):
         with self._lock, self._connect() as conn:
@@ -341,3 +359,57 @@ class GreenhouseStore:
                 conn.execute("UPDATE topology_nodes SET pump_state = ? WHERE node_id = ?", (int(bool(pump)), node_id))
             if light is not None:
                 conn.execute("UPDATE topology_nodes SET light_state = ? WHERE node_id = ?", (int(bool(light)), node_id))
+
+    # ---------------- Live ESP-NOW Slaves Sync ----------------
+    def sync_espnow_slaves(self, slaves_list):
+        now_ms = int(time.time() * 1000)
+        with self._lock, self._connect() as conn:
+            active_macs = [s.get("mac", "") for s in slaves_list if s.get("mac")]
+            if active_macs:
+                placeholders = ",".join("?" for _ in active_macs)
+                conn.execute(f"DELETE FROM espnow_slaves WHERE mac NOT IN ({placeholders})", active_macs)
+            else:
+                conn.execute("DELETE FROM espnow_slaves")
+
+            for s in slaves_list:
+                mac = s.get("mac", "").strip()
+                if not mac:
+                    continue
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO espnow_slaves (
+                        mac, device_id, online, caps_mask, temperature, humidity,
+                        soil_moisture, fan_state, fan_speed, pump_state, lcd_state, updated_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        mac,
+                        s.get("id", "Slave"),
+                        int(bool(s.get("online", False))),
+                        int(s.get("caps", 0)),
+                        float(s.get("temp", 0.0)),
+                        float(s.get("humi", 0.0)),
+                        float(s.get("soil", 0.0)),
+                        int(bool(s.get("fan", False))),
+                        int(s.get("fan_speed", 100 if s.get("fan", False) else 0)),
+                        int(bool(s.get("pump", False))),
+                        int(bool(s.get("lcd", True))),
+                        now_ms,
+                    ),
+                )
+
+    def get_espnow_slaves(self):
+        with self._lock, self._connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM espnow_slaves ORDER BY device_id, mac").fetchall()]
+
+    def update_espnow_slave_state(self, mac, fan=None, fan_speed=None, pump=None, lcd=None):
+        with self._lock, self._connect() as conn:
+            if fan is not None:
+                conn.execute("UPDATE espnow_slaves SET fan_state = ? WHERE mac = ?", (int(bool(fan)), mac))
+            if fan_speed is not None:
+                spd = max(0, min(100, int(fan_speed)))
+                conn.execute("UPDATE espnow_slaves SET fan_speed = ?, fan_state = ? WHERE mac = ?", (spd, int(spd > 0), mac))
+            if pump is not None:
+                conn.execute("UPDATE espnow_slaves SET pump_state = ? WHERE mac = ?", (int(bool(pump)), mac))
+            if lcd is not None:
+                conn.execute("UPDATE espnow_slaves SET lcd_state = ? WHERE mac = ?", (int(bool(lcd)), mac))

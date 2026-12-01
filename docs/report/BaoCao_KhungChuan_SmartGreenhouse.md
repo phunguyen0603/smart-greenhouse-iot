@@ -43,17 +43,17 @@
 | **T01** | Cảm biến sử dụng giao tiếp I2C trên Tasmota | 0.5 | Có | Mục 3.2.1 | `[Ảnh Web UI Tasmota + video]` |
 | **T02** | Cảm biến sử dụng giao tiếp Modbus RS485 | 1.0 | Không | - | - |
 | **T03** | Cảm biến sử dụng kết nối BLE với thiết bị khác | 1.5 | Không | - | - |
-| **T04** | Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) | 1.0 | Có | Mục 3.5.3 | `firmware/yolo_uno_greenhouse/src/tinyml_task.cpp` |
+| **T04** | Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) | 1.0 | Có | Mục 3.5.3 | `firmware/master_node/src/tinyml_task.cpp` |
 | **T05** | Công cụ thu thập dữ liệu, huấn luyện và export ra model TinyML | 1.0 | Có | Mục 3.5.1–3.5.2 | `ai_training/train_tinyml.py`, `model.h` |
-| **T06** | Giao tiếp không dây sử dụng ESP-NOW | 1.5 | Có | Mục 3.3 | `firmware/yolo_uno_greenhouse/src/espnow_transport.cpp` |
-| **T07** | Webserver trên thiết bị (tự hiện thực – hiển thị, điều khiển local) | 1.0 | Có | Mục 3.2.2 | `firmware/yolo_uno_greenhouse/src/webserver_task.cpp` |
+| **T06** | Giao tiếp không dây sử dụng ESP-NOW | 1.5 | Có | Mục 3.3 | `firmware/master_node/src/espnow_transport.cpp` |
+| **T07** | Webserver trên thiết bị (tự hiện thực – hiển thị, điều khiển local) | 1.0 | Có | Mục 3.2.2 | `firmware/master_node/src/webserver_task.cpp` |
 | **T08** | IoT Gateway hiện thực trên PC: tổng hợp, gửi CoreIOT, nhận lệnh RPC | 1.0 | Có | Mục 3.4 | `gateway/gateway_service.py` |
 | **T09** | Chức năng AI chạy trên IoT Gateway local để phân tích & detect | 1.0 | Có | Mục 3.5 | `gateway/gateway_ai.py` |
 | **T10** | Giao diện giám sát – điều khiển trên IoT Gateway local | 1.0 | Có | Mục 3.4 | `gateway/dashboard_app.py` |
 | **T11** | Sử dụng template, thiết kế dashboard CoreIOT giám sát & điều khiển | 1.0 | Có | Mục 3.6.1 | `[Ảnh Dashboard + Public Link]` |
 | **T12** | Sử dụng RuleChain để phát triển tính năng thông minh | 1.0 | Có | Mục 3.6.2 | `[Ảnh RuleChain + JS Filter/RPC]` |
 | **T13** | Gửi cảnh báo bằng notification khi dữ liệu vượt ngưỡng | 0.5 | Có | Mục 3.6.2 | `[Ảnh chuông Notification / Telegram]` |
-| **T14** | Cập nhật firmware OTA cho thiết bị | 2.0 | Có | Mục 3.6.3 | `firmware/yolo_uno_greenhouse/src/ota_service.cpp` |
+| **T14** | Cập nhật firmware OTA cho thiết bị | 2.0 | Có | Mục 3.6.3 | `firmware/master_node/src/ota_service.cpp` |
 | **T15** | IoT Gateway trên CoreIOT đồng bộ với IoT Gateway local | 2.0 | Có | Mục 3.4 | `gateway/gateway_service.py` (Gateway API + SQLite Buffer) |
 
 ### Bảng B. Các tính năng nâng cao (tối đa 1 điểm)
@@ -197,10 +197,10 @@
   * Lớp ẩn 2: `Dense(8)`, hàm kích hoạt ReLU.
   * Lớp đầu ra: `Dense(3)`, hàm kích hoạt Softmax phân phối xác suất 3 trạng thái.
 * **Huấn luyện mô hình:** Sử dụng Adam Optimizer ($\text{lr} = 0.005$), hàm mất mát Sparse Categorical Crossentropy, 60 epochs, kích thước batch = 32. Mô hình đạt hội tụ hoàn hảo với `test_loss = 0.0009`.
-* **Chuyển đổi và lượng tử hóa (`TFLite Converter`):** Tệp mô hình Keras được chuyển sang định dạng phẳng FlatBuffer `greenhouse_model.tflite` với dung lượng chỉ **`3,228 bytes`** (thỏa mãn yêu cầu khắt khe $< 4 \text{ KB}$ của đề tài). Sau đó, mô hình được biên dịch thành mảng hằng số C bytes `const unsigned char g_model_data[]` căn lề `alignas(16)` trong file `firmware/yolo_uno_greenhouse/include/model.h`.
+* **Chuyển đổi và lượng tử hóa (`TFLite Converter`):** Tệp mô hình Keras được chuyển sang định dạng phẳng FlatBuffer `greenhouse_model.tflite` với dung lượng chỉ **`3,228 bytes`** (thỏa mãn yêu cầu khắt khe $< 4 \text{ KB}$ của đề tài). Sau đó, mô hình được biên dịch thành mảng hằng số C bytes `const unsigned char g_model_data[]` căn lề `alignas(16)` trong file `firmware/master_node/include/model.h`.
 
 #### 3.5.3. Hiện thực tác vụ suy luận trên ESP32-S3 FreeRTOS (`T04`)
-* **Kiến trúc Task FreeRTOS (`firmware/yolo_uno_greenhouse/src/tinyml_task.cpp`):**
+* **Kiến trúc Task FreeRTOS (`firmware/master_node/src/tinyml_task.cpp`):**
   * Tác vụ `TinyML` chạy định kỳ 5 giây trên Core 1, đồng bộ dữ liệu chia sẻ giữa Core 0 (`SerialUp`, `WebServer`, `ESP-NOW`) và Core 1 (`SensorLCD`, `TinyML`) bằng **FreeRTOS Mutex (`glob_data_mutex`)** tránh tranh chấp dữ liệu đa lõi.
   * Bộ nhớ Tensor Arena: Cấp phát tĩnh `10 KB` (`constexpr int kTensorArenaSize = 10 * 1024;`) trong phân vùng SRAM nội.
   * Pipeline xử lý tại biên:

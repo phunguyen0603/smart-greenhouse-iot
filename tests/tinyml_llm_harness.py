@@ -32,7 +32,7 @@ class SmartGreenhouseHarness:
         self.tflite_path = os.path.join(PROJECT_ROOT, "ai_training", "greenhouse_model.tflite")
         self.metrics_path = os.path.join(PROJECT_ROOT, "ai_training", "training_metrics.json")
         self.dataset_path = os.path.join(PROJECT_ROOT, "ai_training", "greenhouse_sensor_data.csv")
-        self.firmware_model_h = os.path.join(PROJECT_ROOT, "firmware", "yolo_uno_greenhouse", "include", "model.h")
+        self.firmware_model_h = os.path.join(PROJECT_ROOT, "firmware", "master_node", "include", "model.h")
         
         self.passed_tests = 0
         self.failed_tests = 0

@@ -21,10 +21,10 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 | Nhóm | Mã | Yếu tố công nghệ | Hiện thực trong đề tài | Vị trí mã nguồn | Điểm |
 | :--- | :---: | :--- | :--- | :--- | :---: |
 | **Cảm biến** | **T01** | Cảm biến I2C trên Tasmota | Nạp Tasmota lên YoloUNO, dùng script Berry `dht20.be` đọc DHT20 I2C, Web UI và gửi telemetry | `firmware/tasmota_demo/` | **0.5** |
-| **TinyML** | **T04** | TinyML suy luận trên thiết bị | Chạy TFLite Micro trên ESP32-S3 phân loại vi khí hậu 3 lớp, chu kỳ 5s | `firmware/yolo_uno_greenhouse/src/tinyml_task.cpp` | **1.0** |
-| | **T05** | Thu thập, train, export TinyML | Script sinh 3.000 mẫu dataset, notebook train Keras, lượng tử hóa và xuất `model.h` | `ai_training/` | **1.0** |
-| **Cục bộ** | **T06** | Giao tiếp không dây ESP-NOW | Truyền telemetry và lệnh điều khiển broadcast tốc độ cao giữa các node | `firmware/yolo_uno_greenhouse/src/espnow_transport.cpp` | **1.5** |
-| | **T07** | Webserver trên thiết bị | ESP32-S3 host trang web HTML5/CSS nội bộ: xem số liệu, chỉnh ngưỡng và điều khiển local | `firmware/yolo_uno_greenhouse/src/webserver_task.cpp` | **1.0** |
+| **TinyML** | **T04** | TinyML suy luận trên thiết bị | Chạy TFLite Micro trên ESP32-S3 phân loại vi khí hậu 3 lớp, chu kỳ 5s | `firmware/master_node/src/tinyml_task.cpp` | **1.0** |
+| | **T05** | Thu thập, train, export TinyML | Script sinh 3.000 mẫu dataset, train Keras, lượng tử hóa và xuất `model.h` | `ai_training/` | **1.0** |
+| **Cục bộ** | **T06** | Giao tiếp không dây ESP-NOW | Truyền telemetry và lệnh điều khiển broadcast/unicast tốc độ cao giữa các node | `firmware/shared/include/espnow_protocol.h`, `firmware/master_node/src/espnow_transport.cpp`, `firmware/slave_node/src/espnow_slave.cpp` | **1.5** |
+| | **T07** | Webserver trên thiết bị | ESP32-S3 host trang web HTML5/CSS nội bộ: xem số liệu, chỉnh ngưỡng và điều khiển local | `firmware/master_node/src/webserver_task.cpp` | **1.0** |
 | **IoT Gateway** | **T08** | IoT Gateway trên PC | Script Python cầu nối Serial/MQTT với CoreIOT, phân phối lệnh RPC xuống node | `gateway/gateway_service.py` | **1.0** |
 | | **T09** | AI chạy trên IoT Gateway | Dự báo chuỗi thời gian nhiệt ẩm trước 1 giờ, phát hiện sớm sốc nhiệt và đọng sương | `gateway/gateway_ai.py` | **1.0** |
 | | **T10** | Giao diện giám sát trên Gateway | Dashboard cục bộ bằng Streamlit trên máy tính, biểu đồ thời gian thực, điều khiển offline | `gateway/dashboard_app.py` | **1.0** |
@@ -32,7 +32,7 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 | **CoreIOT** | **T11** | Template & Dashboard CoreIOT | Thiết kế Dashboard trực tiếp trên CoreIOT: Gauges, biểu đồ lịch sử, thẻ TinyML/VPD, switch RPC | `app.coreiot.io` | **1.0** |
 | | **T12** | RuleChain CoreIOT | Tự động hóa: Nếu TinyML/Nhiệt/Ẩm cảnh báo rủi ro $\implies$ tự động gửi RPC bật quạt | `app.coreiot.io` | **1.0** |
 | | **T13** | Notification vượt ngưỡng | Cảnh báo tức thời qua CoreIOT Notification Center (Web/Email) & Telegram | `app.coreiot.io` | **0.5** |
-| | **T14** | Cập nhật firmware OTA | Hỗ trợ nạp firmware từ xa qua Wi-Fi bằng ArduinoOTA và HTTP Update | `firmware/yolo_uno_greenhouse/src/ota_service.cpp` | **2.0** |
+| | **T14** | Cập nhật firmware OTA | Hỗ trợ nạp firmware từ xa qua Wi-Fi bằng ArduinoOTA và HTTP Update | `firmware/master_node/src/ota_service.cpp` | **2.0** |
 | **TỔNG CÔNG NGHỆ** | | *(Lấy trần tối đa 8.0)* | **Tổng điểm các yếu tố đã hiện thực: 13.5 điểm $\implies$ Đạt tối đa** | | **8.0 / 8.0** |
 | **Nâng cao** | **N01** | Trợ lý ảo LLM | Tích hợp Google Gemini AI chẩn đoán sức khỏe cây trồng và tư vấn canh tác | `gateway/llm_assistant.py` | **1.0** |
 | | **N07** | Tự deploy ThingsBoard local | File `docker-compose.yml` triển khai ThingsBoard Community Edition độc lập | `docker_thingsboard/docker-compose.yml` | **(1.0)** |
@@ -44,62 +44,57 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 ## 3. Cấu trúc thư mục dự án
 ```
 Assignment/
+├── .github/
+│   ├── CODEOWNERS                       # Phân quyền sở hữu Master / Slave / Shared trên GitHub
+│   └── pull_request_template.md         # Checklist trước khi merge PR
+├── .streamlit/
+│   └── config.toml                      # Giao diện GREENHOUSE OS (Scandinavian Minimalism)
 ├── ai_training/                         # [T05] Huấn luyện và xuất mô hình TinyML
 │   ├── dataset_generator.py             # Sinh bộ dữ liệu vi khí hậu nhà kính chuẩn VPD
-│   ├── train_tinyml.py                  # Huấn luyện mô hình Keras & xuất C header model.h
+│   ├── train_tinyml.py                  # Huấn luyện mô hình Keras & xuất model.h sang master_node
 │   ├── greenhouse_sensor_data.csv       # Bộ dữ liệu 3.000 mẫu
 │   ├── greenhouse_model.tflite          # File mô hình TFLite (3.2 KB)
-│   ├── model.h                          # Mảng byte mô hình C
+│   ├── model.h                          # Bản sao C header xuất ra từ quá trình train
 │   └── training_metrics.json            # Số liệu đánh giá cho Báo cáo
 ├── firmware/
-│   ├── yolo_uno_greenhouse/             # [T04, T06, T07, T14] Firmware Master Node cho ESP32-S3
-│   │   ├── platformio.ini               # Cấu hình PlatformIO board yolo_uno
-│   │   ├── boards/yolo_uno.json         # Định nghĩa phần cứng board YoloUNO
-│   │   ├── lib/                         # Driver I2C kế thừa từ Support Files LAB 3
-│   │   │   ├── DHT20/                   # Driver cảm biến DHT20
-│   │   │   └── LCD/                     # Driver LiquidCrystal_I2C (Địa chỉ 33 = 0x21)
-│   │   ├── include/
-│   │   │   ├── global.h                 # Biến toàn cục FreeRTOS
-│   │   │   ├── greenhouse_profile.h     # Hồ sơ vi khí hậu cây trồng/nấm
-│   │   │   ├── sensor_lcd_task.h        # Task đọc DHT20 (lọc 2 tầng) & LCD 16x2
-│   │   │   ├── tinyml_task.h            # Task TFLite Micro suy luận AI
-│   │   │   ├── webserver_task.h         # Task Webserver local tại chỗ (T07) & Captive Portal
-│   │   │   ├── espnow_transport.h       # Giao tiếp ESP-NOW & Dynamic Pairing (T06)
-│   │   │   ├── ota_service.h            # Cập nhật OTA từ xa (T14)
-│   │   │   └── model.h                  # Header mô hình TinyML
-│   │   └── src/
-│   │       ├── main.cpp                 # Khởi tạo FreeRTOS đa nhiệm
-│   │       ├── global.cpp
-│   │       ├── sensor_lcd_task.cpp
-│   │       ├── tinyml_task.cpp
-│   │       ├── webserver_task.cpp
-│   │       ├── espnow_transport.cpp
-│   │       └── ota_service.cpp
-│   ├── slave_actuator_node/             # [T06] Firmware Slave Actuator Node (Node con rơ-le)
-│   │   ├── platformio.ini               # Hỗ trợ cả ESP32 DevKit và YoloUNO
-│   │   ├── include/
-│   │   │   ├── slave_config.h           # Cấu hình chân Relay, Nút bấm & Failsafe
-│   │   │   └── espnow_protocol.h        # Giao thức gói tin tương thích Master
-│   │   ├── src/
-│   │   │   └── main.cpp                 # Nhận lệnh ESP-NOW, Dynamic Pairing NVS, Failsafe
+│   ├── master-node.code-workspace       # VS Code workspace riêng cho người làm Master Node
+│   ├── slave-node.code-workspace        # VS Code workspace riêng cho người làm Slave Node
+│   ├── shared/                          # [DÙNG CHUNG] Contract giao thức & driver phần cứng
+│   │   ├── boards/yolo_uno.json         # Định nghĩa board YoloUNO ESP32-S3 dùng chung
+│   │   ├── include/espnow_protocol.h    # Contract struct_greenhouse_msg, MessageType, CAP_*
+│   │   └── lib/                         # Driver phần cứng dùng chung (DHT20, LCD, RS485Sensor)
+│   ├── master_node/                     # [Người 1] Firmware Master Node (ESP32-S3 YoloUNO)
+│   │   ├── platformio.ini               # Trỏ boards_dir & lib_extra_dirs về ../shared
+│   │   ├── include/                     # global.h, greenhouse_profile.h, *_task.h, model.h
+│   │   └── src/                         # main.cpp, sensor_lcd_task, tinyml_task, webserver_task, espnow_transport, ota_service
+│   ├── slave_node/                      # [Người 2] Firmware Slave Node (ESP32 / YoloUNO)
+│   │   ├── platformio.ini               # Hỗ trợ cả esp32dev và yolo_uno, trỏ về ../shared
+│   │   ├── include/                     # slave_config.h, hardware_manager.h, espnow_slave.h
+│   │   ├── src/                         # main.cpp, hardware_manager.cpp, espnow_slave.cpp
 │   │   └── README.md                    # Hướng dẫn đấu nối & ghép đôi
 │   └── tasmota_demo/                    # [T01] Script Berry & cấu hình Tasmota
 │       ├── dht20.be                     # Script Berry đọc DHT20 qua I2C
 │       └── tasmota_guide.md             # Hướng dẫn nạp và minh chứng T01
-├── gateway/                             # [T08, T09, T10, T15, N01] IoT Gateway Python trên PC
+├── gateway/                             # [T08, T09, T10, T15, N01, N06] IoT Gateway Python trên PC
 │   ├── config.example.yaml              # Mẫu cấu hình (copy thành config.yaml để điền Token)
 │   ├── config.yaml                      # Cấu hình thật (được bỏ qua trong .gitignore)
-│   ├── gateway_service.py               # Gateway core: Cầu nối Serial/MQTT + SQLite Offline Buffer
+│   ├── gateway_service.py               # Gateway core: Cầu nối Serial/MQTT + SQLite Sync
+│   ├── greenhouse_db.py                 # SQLite WAL store, event logs, topology & command queue
 │   ├── gateway_ai.py                    # [T09] Thuật toán AI dự báo trước 1 giờ
-│   ├── dashboard_app.py                 # [T10] Giao diện Streamlit giám sát & điều khiển local
+│   ├── dashboard_app.py                 # [T10] Giao diện GREENHOUSE OS (Streamlit)
+│   ├── ui/                              # Các module giao diện, biểu đồ Altair & 7 views
 │   ├── llm_assistant.py                 # [N01] Trợ lý ảo AI Gemini chẩn đoán sức khỏe nhà kính
 │   └── requirements.txt                 # Danh sách thư viện Python
 ├── docker_thingsboard/                  # [N07] Tự triển khai ThingsBoard Local
 │   └── docker-compose.yml               # Docker Compose ThingsBoard CE & PostgreSQL
-├── tests/                               # [Chương 4 Báo cáo] Đo đạc và thử nghiệm
-│   ├── benchmark_tinyml.py              # Đánh giá Accuracy (99%), Latency, F1-Score
-│   └── latency_tester.py                # Đo độ trễ MQTT QoS=1 lên CoreIOT
+├── tests/                               # [Chương 4 Báo cáo & QA] Đo đạc và kiểm thử
+│   ├── benchmark_tinyml.py              # Đánh giá Accuracy, Latency, F1-Score
+│   ├── latency_tester.py                # Đo độ trễ MQTT QoS=1 lên CoreIOT
+│   ├── test_greenhouse_os.py            # QA Suite cho SQLite DB, Charts & 7 Streamlit views
+│   ├── test_tinyml_scenarios.py         # Kiểm thử 3 kịch bản vi khí hậu TinyML
+│   └── tinyml_llm_harness.py            # Test harness cho TinyML + Gemini LLM
 ├── docs/                                # Tài liệu, hướng dẫn và khung báo cáo
+│   ├── HANDOVER.md                      # Tài liệu bàn giao kỹ thuật chi tiết
 │   ├── assignment/                      # Đề bài & mẫu báo cáo gốc của giảng viên (.docx)
 │   ├── guides/                          # Tài liệu review đề tài & hướng dẫn phần cứng
 │   └── report/                          # Khung báo cáo chuẩn & thư mục ảnh minh chứng (images/)
@@ -124,24 +119,23 @@ python ai_training/train_tinyml.py
 python tests/benchmark_tinyml.py
 ```
 
-### 4.3. Biên dịch và nạp Firmware lên ESP32-S3 YoloUNO
-Sử dụng PlatformIO trong VS Code hoặc qua CLI:
+### 4.3. Biên dịch và nạp Firmware Master Node (ESP32-S3 YoloUNO)
+Sử dụng PlatformIO trong VS Code (mở `firmware/master-node.code-workspace`) hoặc qua CLI:
 ```bash
-cd firmware/yolo_uno_greenhouse
-pio run -e yolo_uno -t upload
-pio device monitor -b 115200
+pio run -d ./firmware/master_node -e yolo_uno -t upload
+pio device monitor -d ./firmware/master_node -b 115200
 ```
 - Khi khởi động, màn hình LCD 16x2 sẽ hiển thị nhiệt độ, độ ẩm và nhãn chẩn đoán TinyML (`OPT`, `DRY`, `MLD`).
 - ESP32 tự động phát Wi-Fi Access Point **`SmartGreenhouse-AP`** (mạng mở, không mật khẩu). Tích hợp **Captive Portal** (DNS Port 53) tự động mở Web Dashboard ngay khi thiết bị kết nối Wi-Fi (hoặc truy cập `http://192.168.4.1`).
 
-### 4.4. Biên dịch và nạp Firmware cho Slave Actuator Node (T06)
-Chi tiết tại [firmware/slave_actuator_node/README.md](firmware/slave_actuator_node/README.md):
+### 4.4. Biên dịch và nạp Firmware cho Slave Node (T06)
+Mở `firmware/slave-node.code-workspace` trong VS Code hoặc xem chi tiết tại [firmware/slave_node/README.md](firmware/slave_node/README.md):
 ```bash
 # Nạp cho board ESP32 thường (DevKit/NodeMCU):
-pio run -d ./firmware/slave_actuator_node -e esp32dev -t upload
+pio run -d ./firmware/slave_node -e esp32dev -t upload
 
 # Nạp cho board YoloUNO (ESP32-S3):
-pio run -d ./firmware/slave_actuator_node -e yolo_uno -t upload
+pio run -d ./firmware/slave_node -e yolo_uno -t upload
 ```
 * **Quy trình kết nạp an toàn**:
   1. Khi Node con cắm điện, nó phát yêu cầu `MSG_PAIR_REQ`.
@@ -174,6 +168,25 @@ pio run -d ./firmware/slave_actuator_node -e yolo_uno -t upload
 
 ---
 
-## 5. Tài liệu Bàn Giao Kỹ Thuật (Handover Guide)
+## 5. Quy trình làm việc song song trên GitHub (2 người: Master & Slave)
+Để **2 người code cùng lúc** mà hạn chế tối đa merge conflict khi push lên GitHub:
+
+| Vai trò | Thư mục sở hữu | VS Code Workspace | Nhánh làm việc gợi ý |
+| :--- | :--- | :--- | :--- |
+| **Thành viên A (Master)** | `firmware/master_node/` | `firmware/master-node.code-workspace` | `feat/master-<tính-năng>` |
+| **Thành viên B (Slave)** | `firmware/slave_node/` | `firmware/slave-node.code-workspace` | `feat/slave-<tính-năng>` |
+| **Dùng chung (Contract)** | `firmware/shared/` | Cả 2 cùng tham chiếu | `feat/shared-protocol` *(merge vào `main` trước)* |
+
+1. **Tạo nhánh riêng cho từng node** trước khi code:
+   ```bash
+   git checkout main && git pull origin main
+   git checkout -b feat/master-pwm-control   # hoặc feat/slave-soil-sensor
+   ```
+2. **Không sửa chéo thư mục của người kia**: Do `master_node/` và `slave_node/` tách biệt hoàn toàn về source, hai nhánh hầu như **0% conflict** khi merge vào `main`.
+3. **Khi cần sửa giao thức `firmware/shared/include/espnow_protocol.h`**: Chốt trước cấu trúc gói tin, merge 1 PR nhỏ vào `main` trước rồi cả 2 cùng `git pull origin main` để đồng bộ binary struct.
+
+---
+
+## 6. Tài liệu Bàn Giao Kỹ Thuật (Handover Guide)
 Dành cho thành viên nhóm hoặc kỹ sư tiếp nhận dự án:  
-👉 Xem tài liệu chi tiết: **[HANDOVER.md](HANDOVER.md)** (Kiến trúc FreeRTOS, Sơ đồ chân Pinout, Xử lý lỗi nạp/Serial, Cấu trúc bản tin ESP-NOW nhị phân).
+👉 Xem tài liệu chi tiết: **[docs/HANDOVER.md](docs/HANDOVER.md)** (Kiến trúc FreeRTOS, Sơ đồ chân Pinout, Xử lý lỗi nạp/Serial, Cấu trúc bản tin ESP-NOW nhị phân).

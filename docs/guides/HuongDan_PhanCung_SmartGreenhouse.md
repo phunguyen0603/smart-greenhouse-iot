@@ -5,7 +5,7 @@
 
 ## PHẦN 1: DANH SÁCH PHẦN CỨNG CHO TOÀN BỘ ASSIGNMENT
 
-Dựa trên các chân GPIO, giao tiếp I2C và driver đã được lập trình sẵn trong mã nguồn (`firmware/yolo_uno_greenhouse/include/global.h`, `sensor_lcd_task.cpp`, `tasmota_demo/tasmota_guide.md`), dưới đây là toàn bộ phần cứng cần chuẩn bị:
+Dựa trên các chân GPIO, giao tiếp I2C và driver đã được lập trình sẵn trong mã nguồn (`firmware/master_node/include/global.h`, `sensor_lcd_task.cpp`, `tasmota_demo/tasmota_guide.md`), dưới đây là toàn bộ phần cứng cần chuẩn bị:
 
 | STT | Thiết bị / Linh kiện | Thông số / Chân kết nối trong code | Số lượng | Vai trò trong hệ thống |
 | :-: | :--- | :--- | :-: | :--- |
@@ -39,7 +39,7 @@ Khi đã cầm phần cứng trong tay, bạn thực hiện đúng theo **5 bư�
 
 Mở PowerShell tại thư mục gốc `D:\BK\HK261\IoT\Assignment` và chạy:
 ```powershell
-cd firmware\yolo_uno_greenhouse
+cd firmware\master_node
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -e yolo_uno -t upload
 ```
 
@@ -90,4 +90,4 @@ python gateway/gateway_service.py
 3. **Test Local Dashboard (`T10`) & Trợ lý ảo LLM (`N01`):**
    * Chạy giao diện cục bộ: `streamlit run gateway/dashboard_app.py`
    * Test Trợ lý ảo LLM: `python gateway/llm_assistant.py`
-4. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/yolo_uno_greenhouse/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.
+4. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.

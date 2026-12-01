@@ -1,0 +1,23 @@
+# =============================================================================
+# GitHub CODEOWNERS - Smart Greenhouse IoT (HK261)
+# -----------------------------------------------------------------------------
+# Giúp phân chia quyền sở hữu thư mục để 2 người làm Master & Slave song song
+# hạn chế conflict và tự động yêu cầu review khi đụng vào phần dùng chung.
+#
+# Cách kích hoạt cho thành viên:
+#   Thay @phunguyen0603 ở dòng master_node hoặc slave_node bằng @username GitHub
+#   của thành viên phụ trách tương ứng.
+# =============================================================================
+
+# Vùng dùng chung (Contract ESP-NOW & Drivers): bắt buộc review chéo trước khi merge
+/firmware/shared/       @phunguyen0603
+
+# Vùng làm việc riêng của từng người (thay @username cho đúng người phụ trách)
+/firmware/master_node/  @phunguyen0603
+/firmware/slave_node/   @phunguyen0603
+/firmware/tasmota_demo/ @phunguyen0603
+
+# Gateway, AI & Tài liệu
+/gateway/               @phunguyen0603
+/ai_training/           @phunguyen0603
+/docs/                  @phunguyen0603

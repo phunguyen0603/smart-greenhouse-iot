@@ -1,0 +1,18 @@
+{
+  "folders": [
+    {
+      "name": "Master Node (ESP32-S3)",
+      "path": "master_node"
+    },
+    {
+      "name": "Shared Protocol & Drivers",
+      "path": "shared"
+    }
+  ],
+  "settings": {
+    "platformio-ide.autoRebuildAutocompleteIndex": true,
+    "files.exclude": {
+      "**/.pio": true
+    }
+  }
+}

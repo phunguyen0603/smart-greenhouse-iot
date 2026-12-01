@@ -2,12 +2,15 @@
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
 # C / C++ / PlatformIO
 .pio/
 .pioenvs/
 .piolibdeps/
 .clangd/
+*.bin
+*.elf
 
 # IDE files
 .vscode/
@@ -22,11 +25,15 @@ env/
 venv/
 ENV/
 
-# Logs and databases
+# Logs, databases & local runtime configs
 *.log
 *.sqlite3
 *.db
+*.db-shm
+*.db-wal
 gateway/config.yaml
+docker_thingsboard/tb-data/
+docker_thingsboard/tb-logs/
 
 # OS & Office temporary files
 .DS_Store

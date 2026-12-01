@@ -11,8 +11,9 @@ Hệ thống đã được hiện thực hoàn chỉnh 100% các tiêu chí từ
 
 | Phân hệ | Thành phần mã nguồn | Trạng thái hiện tại |
 | :--- | :--- | :--- |
-| **Master Node (ESP32-S3 YoloUNO)** | `firmware/yolo_uno_greenhouse/` | • Thu thập DHT20 qua I2C, lọc số 2 tầng (Median 5 + EMA $\alpha=0.25$).<br>• Hiển thị màn hình LCD 16x2 (địa chỉ I2C `0x21`).<br>• Suy luận TinyML tại biên: thời gian **2.2 us**, độ chính xác **99.0%**.<br>• Mở Wi-Fi AP không mật khẩu `SmartGreenhouse-AP` tích hợp **Captive Portal** (DNS port 53).<br>• Quản lý mạng lưới ESP-NOW, lưu danh sách Node vào **Flash NVS**.<br>• Web Dashboard 2 Tab: Màn hình chính & Cài đặt kết nạp. |
-| **Slave Node (ESP32 / YoloUNO)** | `firmware/slave_actuator_node/` | • Tự động gửi gói tin xin kết nạp `MSG_PAIR_REQ`.<br>• Lưu MAC Master vào Flash (NVS) tự kết nối lại sau khi cúp điện.<br>• Định kỳ gửi **Heartbeat mỗi 3 giây** (`MSG_HEARTBEAT`).<br>• Điều khiển độc lập Rơ-le Quạt & Rơ-le Bơm.<br>• Đọc độ ẩm đất phân khu.<br>• Watchdog Failsafe: ngắt tải an toàn nếu mất tín hiệu Master > 45s.<br>• Nút BOOT giữ 3s để hủy ghép đôi và đổi Master mới. |
+| **Master Node (ESP32-S3 YoloUNO)** | `firmware/master_node/` | • Thu thập DHT20 qua I2C, lọc số 2 tầng (Median 5 + EMA $\alpha=0.25$).<br>• Hiển thị màn hình LCD 16x2 (địa chỉ I2C `0x21`).<br>• Suy luận TinyML tại biên: thời gian **2.2 us**, độ chính xác **99.0%**.<br>• Mở Wi-Fi AP không mật khẩu `SmartGreenhouse-AP` tích hợp **Captive Portal** (DNS port 53).<br>• Quản lý mạng lưới ESP-NOW, lưu danh sách Node vào **Flash NVS**.<br>• Web Dashboard 2 Tab: Màn hình chính & Cài đặt kết nạp. |
+| **Slave Node (ESP32 / YoloUNO)** | `firmware/slave_node/` | • Tự động gửi gói tin xin kết nạp `MSG_PAIR_REQ`.<br>• Lưu MAC Master vào Flash (NVS) tự kết nối lại sau khi cúp điện.<br>• Định kỳ gửi **Heartbeat mỗi 3 giây** (`MSG_HEARTBEAT`).<br>• Điều khiển độc lập Quạt PWM & Rơ-le Bơm.<br>• Tự nhận diện Plug & Play: DHT20, LCD, Soil, Fan, Pump, RS485.<br>• Watchdog Failsafe: ngắt tải an toàn nếu mất tín hiệu Master > 45s.<br>• Nút BOOT giữ 3s để hủy ghép đôi và đổi Master mới. |
+| **Shared Contract & Drivers** | `firmware/shared/` | • `include/espnow_protocol.h`: Contract `struct_greenhouse_msg`, `MessageType`, `CAP_*` dùng chung.<br>• `boards/yolo_uno.json` & `lib/`: Driver DHT20, LCD, RS485 dùng chung. |
 | **IoT Gateway PC (Python)** | `gateway/` | • Đọc cổng USB CDC Native của YoloUNO qua Serial JSON.<br>• SQLite Offline Buffer tự lưu bù dữ liệu khi đứt mạng.<br>• Cầu nối MQTT lên CoreIOT Cloud (`v1/gateway/telemetry`).<br>• Thuật toán AI dự báo xu hướng vi khí hậu trước 1 giờ.<br>• Giao diện Streamlit Dashboard cục bộ (`dashboard_app.py`).<br>• Trợ lý AI Google Gemini (`llm_assistant.py`). |
 | **Đám mây CoreIOT** | `app.coreiot.io` | • RuleChain tự động hóa kích hoạt RPC bật/tắt thiết bị.<br>• Cảnh báo tức thời qua Telegram Bot & Notification Center. |
 
@@ -80,9 +81,9 @@ Hệ thống đã được hiện thực hoàn chỉnh 100% các tiêu chí từ
 
 ---
 
-## 4. Giao thức ESP-NOW Nhị phân (`struct_greenhouse_msg`)
+## 4. Giao thức ESP-NOW Nhị phân (`firmware/shared/include/espnow_protocol.h`)
 
-Tất cả các bản tin truyền qua ESP-NOW đều tuân thủ cấu trúc nhị phân đồng nhất (kích thước **52 bytes**, nhỏ hơn nhiều so với giới hạn 250 bytes của ESP-NOW):
+Tất cả các bản tin truyền qua ESP-NOW đều tuân thủ cấu trúc nhị phân đồng nhất định nghĩa tại file dùng chung `firmware/shared/include/espnow_protocol.h` (kích thước `< 250 bytes` giới hạn ESP-NOW):
 
 ```c
 enum MessageType : uint8_t {
@@ -96,15 +97,27 @@ enum MessageType : uint8_t {
 
 typedef struct struct_greenhouse_msg {
     uint8_t msg_type;          // Loại bản tin (MessageType enum)
+    uint8_t caps_mask;         // Bitmask phần cứng tự nhận diện (CAP_*)
     char network_id[16];       // Mã mạng (mặc định "GH_ZONE_A")
     char device_id[16];        // Định danh người gửi (VD: "Slave-Relay-01")
     char target_id[16];        // Định danh đích ("ALL" hoặc ID Node con)
-    float temp;                // Nhiệt độ Master / Độ ẩm đất Slave (%)
-    float humi;                // Độ ẩm khí quyển Master (%)
+    float temp;                // Nhiệt độ Master / Slave DHT20 (°C)
+    float humi;                // Độ ẩm khí quyển (%)
     float vpd;                 // Áp suất hụt hơi VPD (kPa)
+    float soil;                // Độ ẩm đất (%)
     int ai_state;              // Phân loại AI (0: Optimal, 1: Dry, 2: Mold)
     bool fan;                  // Trạng thái quạt
+    uint8_t fan_speed;         // Tốc độ PWM quạt (0-100%)
     bool pump;                 // Trạng thái máy bơm
+    bool lcd;                  // Trạng thái đèn nền LCD
+    uint8_t rs485_type;        // Loại cảm biến RS485 (0 = none)
+    float rs485_temp;          // RS485 Temperature (°C)
+    float rs485_moist;         // RS485 Moisture (%)
+    float rs485_ec;            // RS485 EC (uS/cm)
+    float rs485_ph;            // RS485 pH (0-14)
+    uint16_t rs485_n;          // RS485 Nitrogen (mg/kg)
+    uint16_t rs485_p;          // RS485 Phosphorus (mg/kg)
+    uint16_t rs485_k;          // RS485 Potassium (mg/kg)
     uint32_t timestamp;        // Millis gửi
 } struct_greenhouse_msg;
 ```
@@ -175,13 +188,13 @@ Khi tiếp quản dự án, bạn **BẮT BUỘC** phải chú ý 5 điểm cố
 
 ```powershell
 # 1. Nạp Firmware Master Node (ESP32-S3 YoloUNO)
-pio run -d .\firmware\yolo_uno_greenhouse -t upload
+pio run -d .\firmware\master_node -e yolo_uno -t upload
 
 # 2. Nạp Firmware Slave Node (Board ESP32 DevKit thông thường)
-pio run -d .\firmware\slave_actuator_node -e esp32dev -t upload
+pio run -d .\firmware\slave_node -e esp32dev -t upload
 
 # 3. Nạp Firmware Slave Node (Board YoloUNO làm Slave)
-pio run -d .\firmware\slave_actuator_node -e yolo_uno -t upload
+pio run -d .\firmware\slave_node -e yolo_uno -t upload
 
 # 4. Mở Serial Monitor xem log Realtime (Tốc độ baud: 115200)
 pio device monitor -b 115200

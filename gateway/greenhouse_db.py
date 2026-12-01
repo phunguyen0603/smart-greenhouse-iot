@@ -111,7 +111,10 @@ class GreenhouseStore:
                     method TEXT NOT NULL,
                     params_json TEXT NOT NULL,
                     processed INTEGER DEFAULT 0,
-                    created_at INTEGER NOT NULL
+                    status TEXT DEFAULT 'PENDING',
+                    error_msg TEXT DEFAULT '',
+                    created_at INTEGER NOT NULL,
+                    updated_at INTEGER DEFAULT 0
                 );
 
                 CREATE TABLE IF NOT EXISTS espnow_slaves (
@@ -128,10 +131,83 @@ class GreenhouseStore:
                     lcd_state INTEGER DEFAULT 1,
                     updated_at_ms INTEGER NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS system_status (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    gateway_alive_ms INTEGER NOT NULL,
+                    serial_connected INTEGER DEFAULT 0,
+                    serial_ready INTEGER DEFAULT 0,
+                    serial_port TEXT DEFAULT '',
+                    mqtt_connected INTEGER DEFAULT 0,
+                    coreiot_broker TEXT DEFAULT '',
+                    coreiot_mode TEXT DEFAULT 'DIRECT_DEVICE',
+                    require_hardware INTEGER DEFAULT 1,
+                    master_caps INTEGER DEFAULT 0,
+                    master_soil REAL DEFAULT 0.0,
+                    master_fan_state INTEGER DEFAULT 0,
+                    master_fan_speed INTEGER DEFAULT 0,
+                    master_pump_state INTEGER DEFAULT 0,
+                    master_lcd_state INTEGER DEFAULT 1,
+                    master_light_state INTEGER DEFAULT 1
+                );
+
+                CREATE TABLE IF NOT EXISTS irrigation_rules (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    name TEXT NOT NULL,
+                    target_mac TEXT NOT NULL,
+                    moisture_threshold REAL DEFAULT 40.0,
+                    duration_sec INTEGER DEFAULT 10,
+                    cooldown_min INTEGER DEFAULT 15,
+                    schedule_time TEXT DEFAULT '07:00',
+                    schedule_enabled INTEGER DEFAULT 0,
+                    auto_mode INTEGER DEFAULT 1,
+                    enabled INTEGER DEFAULT 1,
+                    last_triggered_ms INTEGER DEFAULT 0,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS irrigation_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_ms INTEGER NOT NULL,
+                    timestamp_str TEXT NOT NULL,
+                    rule_name TEXT NOT NULL,
+                    target_mac TEXT NOT NULL,
+                    trigger_reason TEXT NOT NULL,
+                    moisture_pct REAL,
+                    duration_sec INTEGER DEFAULT 0,
+                    water_estimate_ml REAL DEFAULT 0.0,
+                    status TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS system_preferences (
+                    pref_key TEXT PRIMARY KEY,
+                    pref_value TEXT NOT NULL
+                );
             """)
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(espnow_slaves)").fetchall()]
             if "fan_speed" not in cols:
                 conn.execute("ALTER TABLE espnow_slaves ADD COLUMN fan_speed INTEGER DEFAULT 0")
+
+            cmd_cols = [r["name"] for r in conn.execute("PRAGMA table_info(command_queue)").fetchall()]
+            if "status" not in cmd_cols:
+                conn.execute("ALTER TABLE command_queue ADD COLUMN status TEXT DEFAULT 'PENDING'")
+            if "error_msg" not in cmd_cols:
+                conn.execute("ALTER TABLE command_queue ADD COLUMN error_msg TEXT DEFAULT ''")
+            if "updated_at" not in cmd_cols:
+                conn.execute("ALTER TABLE command_queue ADD COLUMN updated_at INTEGER DEFAULT 0")
+
+            sys_cols = [r["name"] for r in conn.execute("PRAGMA table_info(system_status)").fetchall()]
+            for col_name, col_def in [
+                ("master_caps", "INTEGER DEFAULT 0"),
+                ("master_soil", "REAL DEFAULT 0.0"),
+                ("master_fan_state", "INTEGER DEFAULT 0"),
+                ("master_fan_speed", "INTEGER DEFAULT 0"),
+                ("master_pump_state", "INTEGER DEFAULT 0"),
+                ("master_lcd_state", "INTEGER DEFAULT 1"),
+                ("master_light_state", "INTEGER DEFAULT 1"),
+            ]:
+                if col_name not in sys_cols:
+                    conn.execute(f"ALTER TABLE system_status ADD COLUMN {col_name} {col_def}")
 
     def _seed_default_topology(self):
         with self._lock, self._connect() as conn:
@@ -269,21 +345,104 @@ class GreenhouseStore:
 
     # ---------------- Command Queue ----------------
     def enqueue_command(self, node_id, method, params):
+        now_ms = int(time.time() * 1000)
         with self._lock, self._connect() as conn:
-            conn.execute(
-                "INSERT INTO command_queue (node_id, method, params_json, processed, created_at) VALUES (?, ?, ?, 0, ?)",
-                (node_id, method, json.dumps(params), int(time.time() * 1000)),
+            cur = conn.execute(
+                "INSERT INTO command_queue (node_id, method, params_json, processed, status, error_msg, created_at, updated_at) VALUES (?, ?, ?, 0, 'PENDING', '', ?, ?)",
+                (node_id, method, json.dumps(params), now_ms, now_ms),
             )
+            return cur.lastrowid
 
     def pop_pending_commands(self):
+        now_ms = int(time.time() * 1000)
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 "SELECT id, node_id, method, params_json FROM command_queue WHERE processed = 0 ORDER BY id ASC"
             ).fetchall()
             if rows:
-                ids = [(r["id"],) for r in rows]
-                conn.executemany("UPDATE command_queue SET processed = 1 WHERE id = ?", ids)
+                ids = [(now_ms, r["id"]) for r in rows]
+                conn.executemany(
+                    "UPDATE command_queue SET processed = 1, status = 'SENT', updated_at = ? WHERE id = ?",
+                    ids,
+                )
             return [dict(r) for r in rows]
+
+    def mark_command_status(self, cmd_id, status, error_msg=""):
+        now_ms = int(time.time() * 1000)
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "UPDATE command_queue SET status = ?, error_msg = ?, updated_at = ? WHERE id = ?",
+                (status, error_msg, now_ms, cmd_id),
+            )
+
+    def get_recent_commands(self, limit=40):
+        with self._lock, self._connect() as conn:
+            return [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, node_id, method, params_json, status, error_msg, created_at, updated_at FROM command_queue ORDER BY id DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            ]
+
+    def reconcile_commands(self, master_actuators, slaves_list, timeout_ms=12000):
+        """Reconcile dispatched commands against actual hardware telemetry/heartbeats."""
+        now_ms = int(time.time() * 1000)
+        slaves_by_mac = {s.get("mac", ""): s for s in (slaves_list or []) if s.get("mac")}
+
+        with self._lock, self._connect() as conn:
+            sent_rows = conn.execute(
+                "SELECT id, node_id, method, params_json, updated_at FROM command_queue WHERE status = 'SENT' ORDER BY id ASC"
+            ).fetchall()
+
+            for row in sent_rows:
+                cmd_id = row["id"]
+                method = (row["method"] or "").upper()
+                try:
+                    params = json.loads(row["params_json"])
+                except Exception:
+                    params = {}
+
+                confirmed = False
+                if method == "SLAVE_CMD" and isinstance(params, dict):
+                    mac = str(params.get("mac", "")).strip()
+                    target = str(params.get("target", "")).strip().lower()
+                    desired = params.get("state")
+                    slave = slaves_by_mac.get(mac)
+                    if slave and bool(slave.get("online", False)):
+                        if target == "fan":
+                            desired_spd = 100 if desired is True or desired == 1 else (0 if desired is False else int(desired))
+                            actual_spd = int(slave.get("fan_speed", 100 if slave.get("fan", False) else 0))
+                            confirmed = (actual_spd == desired_spd) or (desired_spd > 0 and bool(slave.get("fan", False)) and abs(actual_spd - desired_spd) <= 5)
+                        elif target == "pump":
+                            confirmed = bool(slave.get("pump", False)) == bool(desired)
+                        elif target == "lcd":
+                            confirmed = bool(slave.get("lcd", True)) == bool(desired)
+                else:
+                    if "SET" in method and "FAN" in method:
+                        if isinstance(params, (int, float)) and not isinstance(params, bool):
+                            desired_spd = 100 if int(params) == 1 else max(0, min(100, int(params)))
+                            actual_spd = int(master_actuators.get("fan_speed", 100 if master_actuators.get("fan", False) else 0))
+                            confirmed = (actual_spd == desired_spd) or (desired_spd > 0 and bool(master_actuators.get("fan", False)) and abs(actual_spd - desired_spd) <= 5)
+                        else:
+                            confirmed = bool(master_actuators.get("fan", False)) == bool(params)
+                    elif "SET" in method and "PUMP" in method:
+                        confirmed = bool(master_actuators.get("pump", False)) == bool(params)
+                    elif "SET" in method and "LCD" in method:
+                        confirmed = bool(master_actuators.get("lcd", True)) == bool(params)
+                    elif "SET" in method and ("LIGHT" in method or "LED" in method):
+                        confirmed = bool(master_actuators.get("light", True)) == bool(params)
+
+                if confirmed:
+                    conn.execute(
+                        "UPDATE command_queue SET status = 'CONFIRMED', updated_at = ? WHERE id = ?",
+                        (now_ms, cmd_id),
+                    )
+                elif (now_ms - int(row["updated_at"] or 0)) > timeout_ms:
+                    conn.execute(
+                        "UPDATE command_queue SET status = 'TIMEOUT', error_msg = 'No hardware confirmation within 12s', updated_at = ? WHERE id = ?",
+                        (now_ms, cmd_id),
+                    )
 
     # ---------------- Multi-Gateway / MasterNode / Sub-Node Topology ----------------
     def get_gateways(self):
@@ -371,10 +530,11 @@ class GreenhouseStore:
             else:
                 conn.execute("DELETE FROM espnow_slaves")
 
-            for s in slaves_list:
+            for idx, s in enumerate(slaves_list, start=1):
                 mac = s.get("mac", "").strip()
                 if not mac:
                     continue
+                device_id = f"Slave-Relay-{idx:02d}"
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO espnow_slaves (
@@ -384,7 +544,7 @@ class GreenhouseStore:
                     """,
                     (
                         mac,
-                        s.get("id", "Slave"),
+                        device_id,
                         int(bool(s.get("online", False))),
                         int(s.get("caps", 0)),
                         float(s.get("temp", 0.0)),
@@ -400,7 +560,19 @@ class GreenhouseStore:
 
     def get_espnow_slaves(self):
         with self._lock, self._connect() as conn:
-            return [dict(r) for r in conn.execute("SELECT * FROM espnow_slaves ORDER BY device_id, mac").fetchall()]
+            rows = [dict(r) for r in conn.execute("SELECT * FROM espnow_slaves ORDER BY rowid ASC").fetchall()]
+            seen_ids = set()
+            has_dups = False
+            for r in rows:
+                did = r.get("device_id", "")
+                if did in seen_ids:
+                    has_dups = True
+                    break
+                seen_ids.add(did)
+            if has_dups:
+                for idx, r in enumerate(rows, start=1):
+                    r["device_id"] = f"Slave-Relay-{idx:02d}"
+            return rows
 
     def update_espnow_slave_state(self, mac, fan=None, fan_speed=None, pump=None, lcd=None):
         with self._lock, self._connect() as conn:
@@ -413,3 +585,192 @@ class GreenhouseStore:
                 conn.execute("UPDATE espnow_slaves SET pump_state = ? WHERE mac = ?", (int(bool(pump)), mac))
             if lcd is not None:
                 conn.execute("UPDATE espnow_slaves SET lcd_state = ? WHERE mac = ?", (int(bool(lcd)), mac))
+
+    # ---------------- Live System Status ----------------
+    def update_system_status(
+        self,
+        *,
+        serial_connected: bool,
+        serial_ready: bool,
+        serial_port: str,
+        mqtt_connected: bool,
+        coreiot_broker: str,
+        coreiot_mode: str,
+        require_hardware: bool,
+        master_caps: int = 0,
+        master_soil: float = 0.0,
+        master_fan_state: bool = False,
+        master_fan_speed: int = 0,
+        master_pump_state: bool = False,
+        master_lcd_state: bool = True,
+        master_light_state: bool = True,
+    ):
+        now_ms = int(time.time() * 1000)
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO system_status (
+                    id, gateway_alive_ms, serial_connected, serial_ready,
+                    serial_port, mqtt_connected, coreiot_broker, coreiot_mode, require_hardware,
+                    master_caps, master_soil, master_fan_state, master_fan_speed,
+                    master_pump_state, master_lcd_state, master_light_state
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    now_ms,
+                    int(bool(serial_connected)),
+                    int(bool(serial_ready)),
+                    serial_port or "",
+                    int(bool(mqtt_connected)),
+                    coreiot_broker or "",
+                    coreiot_mode or "DIRECT_DEVICE",
+                    int(bool(require_hardware)),
+                    int(master_caps),
+                    float(master_soil),
+                    int(bool(master_fan_state)),
+                    int(master_fan_speed),
+                    int(bool(master_pump_state)),
+                    int(bool(master_lcd_state)),
+                    int(bool(master_light_state)),
+                ),
+            )
+
+    def get_system_status(self, stale_ms=10000):
+        now_ms = int(time.time() * 1000)
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM system_status WHERE id = 1").fetchone()
+            if not row:
+                return {
+                    "gateway_online": False,
+                    "age_sec": None,
+                    "serial_connected": False,
+                    "serial_ready": False,
+                    "serial_port": "",
+                    "mqtt_connected": False,
+                    "coreiot_broker": "",
+                    "coreiot_mode": "UNKNOWN",
+                    "require_hardware": True,
+                    "master_caps": 0,
+                    "master_soil": 0.0,
+                    "master_fan_state": False,
+                    "master_fan_speed": 0,
+                    "master_pump_state": False,
+                    "master_lcd_state": True,
+                    "master_light_state": True,
+                }
+            d = dict(row)
+            age_ms = max(0, now_ms - int(d["gateway_alive_ms"]))
+            gw_online = age_ms <= stale_ms
+            return {
+                "gateway_online": gw_online,
+                "age_sec": round(age_ms / 1000.0, 1),
+                "serial_connected": bool(d["serial_connected"]) and gw_online,
+                "serial_ready": bool(d["serial_ready"]) and gw_online,
+                "serial_port": d["serial_port"],
+                "mqtt_connected": bool(d["mqtt_connected"]) and gw_online,
+                "coreiot_broker": d["coreiot_broker"],
+                "coreiot_mode": d["coreiot_mode"],
+                "require_hardware": bool(d["require_hardware"]),
+                "master_caps": int(d.get("master_caps", 0)),
+                "master_soil": float(d.get("master_soil", 0.0)),
+                "master_fan_state": bool(d.get("master_fan_state", 0)),
+                "master_fan_speed": int(d.get("master_fan_speed", 0)),
+                "master_pump_state": bool(d.get("master_pump_state", 0)),
+                "master_lcd_state": bool(d.get("master_lcd_state", 1)),
+                "master_light_state": bool(d.get("master_light_state", 1)),
+            }
+
+    # ---------------- Irrigation Rules & Logs ----------------
+    def get_irrigation_rules(self):
+        with self._lock, self._connect() as conn:
+            return [dict(r) for r in conn.execute("SELECT * FROM irrigation_rules ORDER BY id DESC").fetchall()]
+
+    def upsert_irrigation_rule(
+        self,
+        *,
+        name,
+        target_mac,
+        moisture_threshold=40.0,
+        duration_sec=10,
+        cooldown_min=15,
+        schedule_time="07:00",
+        schedule_enabled=False,
+        auto_mode=True,
+        enabled=True,
+    ):
+        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                INSERT INTO irrigation_rules (
+                    name, target_mac, moisture_threshold, duration_sec, cooldown_min,
+                    schedule_time, schedule_enabled, auto_mode, enabled, last_triggered_ms, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)
+                """,
+                (
+                    name.strip(),
+                    target_mac.strip(),
+                    float(moisture_threshold),
+                    int(duration_sec),
+                    int(cooldown_min),
+                    schedule_time.strip(),
+                    int(bool(schedule_enabled)),
+                    int(bool(auto_mode)),
+                    int(bool(enabled)),
+                    now_str,
+                ),
+            )
+            return cur.lastrowid
+
+    def toggle_irrigation_rule(self, rule_id, enabled):
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE irrigation_rules SET enabled = ? WHERE id = ?", (int(bool(enabled)), int(rule_id)))
+
+    def delete_irrigation_rule(self, rule_id):
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM irrigation_rules WHERE id = ?", (int(rule_id),))
+
+    def mark_rule_triggered(self, rule_id, ts_ms=None):
+        ts_ms = ts_ms or int(time.time() * 1000)
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE irrigation_rules SET last_triggered_ms = ? WHERE id = ?", (ts_ms, int(rule_id)))
+
+    def record_irrigation_log(self, rule_name, target_mac, trigger_reason, moisture_pct, duration_sec, water_estimate_ml, status):
+        ts_ms = int(time.time() * 1000)
+        ts_str = datetime.fromtimestamp(ts_ms / 1000.0).strftime("%Y-%m-%d %H:%M:%S")
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO irrigation_logs (
+                    ts_ms, timestamp_str, rule_name, target_mac, trigger_reason,
+                    moisture_pct, duration_sec, water_estimate_ml, status
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (ts_ms, ts_str, rule_name, target_mac, trigger_reason, moisture_pct, int(duration_sec), float(water_estimate_ml), status),
+            )
+
+    def get_irrigation_logs(self, limit=100):
+        with self._lock, self._connect() as conn:
+            return [
+                dict(r)
+                for r in conn.execute("SELECT * FROM irrigation_logs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            ]
+
+    # ---------------- Preferences ----------------
+    def get_preference(self, key, default=None):
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT pref_value FROM system_preferences WHERE pref_key = ?", (key,)).fetchone()
+            return row["pref_value"] if row else default
+
+    def set_preference(self, key, value):
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO system_preferences (pref_key, pref_value) VALUES (?, ?)",
+                (key, str(value)),
+            )
+
+    # ---------------- Analytics Helpers ----------------
+    def get_telemetry_history_limit(self, limit=2000):
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM telemetry_history ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+            return [dict(r) for r in reversed(rows)]

@@ -1,0 +1,18 @@
+{
+  "folders": [
+    {
+      "name": "Slave Node (ESP32 / YoloUNO)",
+      "path": "slave_node"
+    },
+    {
+      "name": "Shared Protocol & Drivers",
+      "path": "shared"
+    }
+  ],
+  "settings": {
+    "platformio-ide.autoRebuildAutocompleteIndex": true,
+    "files.exclude": {
+      "**/.pio": true
+    }
+  }
+}

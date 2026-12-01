@@ -63,6 +63,9 @@ was_disconnected = False
 serial_ready_data = False
 serial_lock = threading.Lock()
 serial_conn = None
+latest_slaves_info = []
+active_irrigation_shutoffs = {}  # target_mac -> {"stop_ts": float, "rule_name": str}
+last_climate_auto_ts = {}        # target_key -> float unix seconds
 
 # Track active alert flags to record clean state-transition events without duplicate spam
 active_alerts = {
@@ -74,7 +77,9 @@ active_alerts = {
 
 actuator_state = {
     "fan": False,
+    "fan_speed": 0,
     "pump": False,
+    "lcd": True,
     "light": True
 }
 
@@ -84,13 +89,17 @@ latest_data = {
     "delta_temp": 0.0,
     "delta_humi": 0.0,
     "vpd": 0.77,
+    "soil": 0.0,
+    "master_caps": 0,
     "ai_state": 0,
     "ai_state_str": "OPTIMAL",
     "ai_conf": 0.98,
     "infer_us": 2,
     "slaves": 0,
     "fan": False,
+    "fan_speed": 0,
     "pump": False,
+    "lcd": True,
     "light": True
 }
 
@@ -131,6 +140,8 @@ def detect_and_record_events(telemetry):
     h = telemetry["humidity"]
     vpd = telemetry["vpd"]
     ai_state = telemetry["tinyml_state"]
+    if t < 5.0 or h < 5.0:
+        return
     snap = {"temperature": t, "humidity": h, "vpd": vpd, "ai_state": telemetry["tinyml_state_str"]}
 
     heat_now = (t > TEMP_HIGH) or (ai_state == 1 and (t > TEMP_HIGH or h < HUMI_LOW or vpd > VPD_HIGH))
@@ -192,11 +203,19 @@ def send_serial_command(cmd_str):
             try:
                 serial_conn.write((cmd_str + "\n").encode())
                 print(f"[Gateway Serial] Sent command to ESP32: {cmd_str}")
+                return True
             except Exception as e:
                 print(f"[Gateway Serial] Error sending command: {e}")
+                return False
+    return False
 
 
-def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None):
+def _serial_is_open():
+    with serial_lock:
+        return bool(serial_conn and serial_conn.is_open)
+
+
+def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None, cmd_id=None):
     method_upper = (method or "").upper()
     node = target_node or SUB_DEVICE_NAME
 
@@ -209,17 +228,17 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None):
         else:
             state_val = 1 if parse_bool_param(raw_state) else 0
         if mac and target in ("fan", "pump", "lcd"):
-            send_serial_command(f"SLAVE_CMD|{mac}|{target}|{state_val}")
-            if target == "fan":
-                spd = 100 if state_val == 1 else state_val
-                store.update_espnow_slave_state(mac, fan_speed=spd)
-            elif target == "pump":
-                store.update_espnow_slave_state(mac, pump=bool(state_val))
-            elif target == "lcd":
-                store.update_espnow_slave_state(mac, lcd=bool(state_val))
-            store.record_event(mac, MASTER_NODE_ID, "SLAVE_RPC", "INFO", f"[{source}] Slave {mac} {target.upper()} -> {state_val}")
+            sent_ok = send_serial_command(f"SLAVE_CMD|{mac}|{target}|{state_val}")
+            if not sent_ok:
+                if cmd_id is not None:
+                    store.mark_command_status(cmd_id, "FAILED", "USB Serial disconnected — Slave unreachable")
+                store.record_event(mac, MASTER_NODE_ID, "COMMAND_FAILED", "WARNING", f"[{source}] Không gửi được lệnh {target.upper()}={state_val} tới {mac}: Mất kết nối USB Serial Master.")
+                return {"error": "USB Serial disconnected"}
+            store.record_event(mac, MASTER_NODE_ID, "SLAVE_RPC", "INFO", f"[{source}] Đã gửi tới Slave {mac}: {target.upper()} -> {state_val}")
             print(f"[Gateway Slave RPC] >>> {mac} {target.upper()}={state_val} ({source})")
             return state_val
+        if cmd_id is not None:
+            store.mark_command_status(cmd_id, "FAILED", "Invalid SLAVE_CMD parameters")
         return {"error": "Invalid SLAVE_CMD params"}
 
     if "GET" in method_upper and "FAN" in method_upper:
@@ -229,33 +248,48 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None):
     if "GET" in method_upper and ("LIGHT" in method_upper or "LED" in method_upper):
         return actuator_state["light"]
 
+    def _dispatch_master_actuator(serial_cmd, key, new_val, label):
+        sent_ok = send_serial_command(serial_cmd)
+        if sent_ok:
+            store.record_event(node, MASTER_NODE_ID, "ACTUATOR_RPC", "INFO", f"[{source}] Đã gửi {label} -> {'ON' if new_val else 'OFF'}")
+            print(f"[Gateway RPC] >>> {label} -> {'ON' if new_val else 'OFF'} ({source})")
+            return new_val
+        if not REQUIRE_HARDWARE:
+            actuator_state[key] = new_val
+            store.update_node_actuators(node, **{key: new_val})
+            if cmd_id is not None:
+                store.mark_command_status(cmd_id, "CONFIRMED", "Applied in Simulation Mode")
+            store.record_event(node, MASTER_NODE_ID, "ACTUATOR_RPC", "INFO", f"[{source} | Simulation] {label} -> {'ON' if new_val else 'OFF'}")
+            return new_val
+        if cmd_id is not None:
+            store.mark_command_status(cmd_id, "FAILED", "USB Serial disconnected — hardware unreachable")
+        store.record_event(node, MASTER_NODE_ID, "COMMAND_FAILED", "WARNING", f"[{source}] Thất bại khi điều khiển {label}: Mất kết nối USB Serial Master.")
+        return {"error": "USB Serial disconnected"}
+
     if "SET" in method_upper and "FAN" in method_upper:
+        if isinstance(params, (int, float)) and not isinstance(params, bool):
+            spd = max(0, min(100, int(params)))
+            if spd == 1:
+                spd = 100
+            serial_cmd = f"FAN_PWM|{spd}"
+            return _dispatch_master_actuator(serial_cmd, "fan", spd > 0, f"Quạt thông gió ({spd}%)")
         new_val = parse_bool_param(params)
-        actuator_state["fan"] = new_val
-        send_serial_command("FAN_ON" if new_val else "FAN_OFF")
-        store.update_node_actuators(node, fan=new_val)
-        store.record_event(node, MASTER_NODE_ID, "ACTUATOR_RPC", "INFO", f"[{source}] Quạt thông gió -> {'ON' if new_val else 'OFF'}")
-        print(f"[Gateway RPC] >>> FAN -> {'ON' if new_val else 'OFF'} ({source})")
-        return new_val
+        return _dispatch_master_actuator("FAN_ON" if new_val else "FAN_OFF", "fan", new_val, "Quạt thông gió")
 
     if "SET" in method_upper and "PUMP" in method_upper:
         new_val = parse_bool_param(params)
-        actuator_state["pump"] = new_val
-        send_serial_command("PUMP_ON" if new_val else "PUMP_OFF")
-        store.update_node_actuators(node, pump=new_val)
-        store.record_event(node, MASTER_NODE_ID, "ACTUATOR_RPC", "INFO", f"[{source}] Máy bơm tưới -> {'ON' if new_val else 'OFF'}")
-        print(f"[Gateway RPC] >>> PUMP -> {'ON' if new_val else 'OFF'} ({source})")
-        return new_val
+        return _dispatch_master_actuator("PUMP_ON" if new_val else "PUMP_OFF", "pump", new_val, "Máy bơm tưới")
+
+    if "SET" in method_upper and "LCD" in method_upper:
+        new_val = parse_bool_param(params)
+        return _dispatch_master_actuator("LCD_ON" if new_val else "LCD_OFF", "lcd", new_val, "Đèn nền LCD")
 
     if "SET" in method_upper and ("LIGHT" in method_upper or "LED" in method_upper):
         new_val = parse_bool_param(params)
-        actuator_state["light"] = new_val
-        send_serial_command("LED_ON" if new_val else "LED_OFF")
-        store.update_node_actuators(node, light=new_val)
-        store.record_event(node, MASTER_NODE_ID, "ACTUATOR_RPC", "INFO", f"[{source}] Đèn quang hợp -> {'ON' if new_val else 'OFF'}")
-        print(f"[Gateway RPC] >>> LED/LIGHT -> {'ON' if new_val else 'OFF'} ({source})")
-        return new_val
+        return _dispatch_master_actuator("LED_ON" if new_val else "LED_OFF", "light", new_val, "Đèn quang hợp")
 
+    if cmd_id is not None:
+        store.mark_command_status(cmd_id, "FAILED", f"Unknown method: {method}")
     return {"error": f"Unknown method: {method}"}
 
 
@@ -267,33 +301,66 @@ def init_serial(quiet=False):
         return False
 
     ser_cfg = CONFIG.get("serial", {})
-    port = ser_cfg.get("port", "COM3")
+    port = ser_cfg.get("port", "AUTO")
     baud = ser_cfg.get("baudrate", 115200)
     timeout = ser_cfg.get("timeout", 1.0)
+    auto_detect = bool(ser_cfg.get("auto_detect", False))
 
-    try:
-        serial_conn = serial.Serial(port, baud, timeout=timeout)
-        print(f"[Gateway Serial] Connected to ESP32 on {port} ({baud} baud).")
-        return True
-    except Exception as e:
-        if ser_cfg.get("auto_detect", False):
-            for p in serial.tools.list_ports.comports():
-                if any(k in (p.description or "").upper() for k in ["USB", "UART", "CP210", "CH340", "ESP32", "JTAG", "SERIAL"]):
-                    try:
-                        serial_conn = serial.Serial(p.device, baud, timeout=timeout)
-                        print(f"[Gateway Serial] Auto-detected ESP32 on {p.device}.")
-                        return True
-                    except Exception:
-                        pass
-        if not quiet:
-            mode_msg = "Đang chờ cắm mạch thật..." if REQUIRE_HARDWARE else "Đang chạy chế độ giả lập (Simulation Mode)."
-            print(f"[Gateway Serial] Chưa thấy mạch ở {port} ({e}). {mode_msg}")
-        serial_conn = None
-        return False
+    def _is_bluetooth_port(port_info) -> bool:
+        desc = (port_info.description or "").upper()
+        hwid = (port_info.hwid or "").upper()
+        return "BLUETOOTH" in desc or "BTHENUM" in hwid
+
+    def _is_usb_esp_port(port_info) -> bool:
+        if _is_bluetooth_port(port_info):
+            return False
+        desc = (port_info.description or "").upper()
+        hwid = (port_info.hwid or "").upper()
+        return (
+            "VID:PID=303A" in hwid
+            or "USB" in hwid
+            or any(k in desc for k in ["USB", "UART", "CP210", "CH340", "ESP32", "JTAG"])
+        )
+
+    # Check if configured port is actually a Bluetooth virtual COM port
+    ports_now = list(serial.tools.list_ports.comports())
+    configured_info = next((p for p in ports_now if p.device.upper() == str(port).upper()), None)
+    skip_configured = (str(port).upper() == "AUTO") or (
+        auto_detect and configured_info is not None and _is_bluetooth_port(configured_info)
+    )
+
+    if not skip_configured:
+        try:
+            serial_conn = serial.Serial(port, baud, timeout=timeout)
+            print(f"[Gateway Serial] Connected to ESP32 on {port} ({baud} baud).")
+            return True
+        except Exception as e:
+            last_err = e
+    else:
+        last_err = f"{port} is Bluetooth/AUTO"
+
+    if auto_detect or str(port).upper() == "AUTO":
+        # Prefer Espressif native USB (VID:PID=303A) first, then other USB-UART bridges
+        candidates = sorted(
+            [p for p in ports_now if _is_usb_esp_port(p)],
+            key=lambda p: 0 if "VID:PID=303A" in (p.hwid or "").upper() else 1,
+        )
+        for p in candidates:
+            try:
+                serial_conn = serial.Serial(p.device, baud, timeout=timeout)
+                print(f"[Gateway Serial] Auto-detected ESP32 on {p.device} ({p.description}).")
+                return True
+            except Exception:
+                pass
+    if not quiet:
+        mode_msg = "Đang chờ cắm mạch thật..." if REQUIRE_HARDWARE else "Đang chạy chế độ giả lập (Simulation Mode)."
+        print(f"[Gateway Serial] Chưa thấy mạch ở {port} ({last_err}). {mode_msg}")
+    serial_conn = None
+    return False
 
 
 def serial_reader_loop():
-    global serial_conn, serial_ready_data
+    global serial_conn, serial_ready_data, latest_slaves_info
     last_invalid_warn_ts = 0.0
     while True:
         if serial_conn is None or not serial_conn.is_open:
@@ -308,23 +375,29 @@ def serial_reader_loop():
                 line = serial_conn.readline().decode("utf-8", errors="ignore").strip()
                 if line.startswith("{") and line.endswith("}"):
                     pkt = json.loads(line)
+                    m_caps = int(pkt.get("master_caps", 1))
+                    has_dht = (m_caps & 1) != 0
                     t_val = float(pkt.get("temp", 0.0))
                     h_val = float(pkt.get("humidity", 0.0))
-                    if t_val < 5.0 or h_val < 5.0:
+                    if has_dht and (t_val < 5.0 or h_val < 5.0):
                         now_ts = time.time()
                         if now_ts - last_invalid_warn_ts >= 5.0:
                             last_invalid_warn_ts = now_ts
                             print("[Gateway Serial] Cảm biến DHT20 trên Master Node đang báo 0.0 (kiểm tra dây cắm I2C SDA=11, SCL=12)...")
                         continue
 
-                    for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "ai_state", "ai_state_str", "ai_conf", "infer_us", "slaves"):
+                    for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "soil", "master_caps", "ai_state", "ai_state_str", "ai_conf", "infer_us", "slaves", "fan_speed"):
                         if k in pkt:
                             latest_data[k] = pkt[k]
-                    for act in ("fan", "pump", "light"):
+                    for act in ("fan", "pump", "lcd", "light"):
                         if act in pkt:
                             actuator_state[act] = bool(pkt[act])
+                    if "fan_speed" in pkt:
+                        actuator_state["fan_speed"] = int(pkt["fan_speed"])
                     if "slaves_info" in pkt and isinstance(pkt["slaves_info"], list):
-                        store.sync_espnow_slaves(pkt["slaves_info"])
+                        latest_slaves_info = pkt["slaves_info"]
+                        store.sync_espnow_slaves(latest_slaves_info)
+                    store.reconcile_commands(actuator_state, latest_slaves_info)
                     if not serial_ready_data:
                         serial_ready_data = True
                         print(f"[Gateway Serial] Đã nhận gói tin thật đầu tiên từ YoloUNO: T={latest_data['temp']}C, H={latest_data['humidity']}%")
@@ -415,7 +488,165 @@ def process_local_commands():
     pending = store.pop_pending_commands()
     for cmd in pending:
         params = json.loads(cmd["params_json"])
-        handle_rpc_command(cmd["method"], params, source="Local Dashboard (N06)", target_node=cmd["node_id"])
+        handle_rpc_command(
+            cmd["method"],
+            params,
+            source="GREENHOUSE OS",
+            target_node=cmd["node_id"],
+            cmd_id=cmd["id"],
+        )
+
+
+def get_control_mode() -> str:
+    mode = store.get_preference("control_mode", "MANUAL")
+    return str(mode or "MANUAL").strip().upper()
+
+
+def evaluate_irrigation_automation():
+    now_s = time.time()
+    now_ms = int(now_s * 1000)
+
+    # 1. Handle scheduled shutoffs when duration expires (always active for safety)
+    for target_mac, info in list(active_irrigation_shutoffs.items()):
+        if now_s >= info["stop_ts"]:
+            if target_mac == "MASTER":
+                handle_rpc_command("setStatePUMP", False, source="Auto Irrigation Timer", target_node=SUB_DEVICE_NAME)
+            else:
+                handle_rpc_command("SLAVE_CMD", {"mac": target_mac, "target": "pump", "state": 0}, source="Auto Irrigation Timer", target_node=target_mac)
+            active_irrigation_shutoffs.pop(target_mac, None)
+
+    # 2. Evaluate enabled irrigation rules only when control_mode == AUTO
+    if get_control_mode() != "AUTO" or not _serial_is_open():
+        return
+    rules = store.get_irrigation_rules()
+    slaves = {s["mac"]: s for s in store.get_espnow_slaves()}
+    hhmm_now = time.strftime("%H:%M", time.localtime(now_s))
+
+    for rule in rules:
+        if not rule.get("enabled"):
+            continue
+        mac = rule["target_mac"]
+        if mac in active_irrigation_shutoffs:
+            continue
+        cooldown_ms = int(rule.get("cooldown_min", 15)) * 60 * 1000
+        if (now_ms - int(rule.get("last_triggered_ms", 0))) < cooldown_ms:
+            continue
+
+        if mac == "MASTER":
+            m_caps = int(latest_data.get("master_caps", 0))
+            has_pump = (m_caps & 8) != 0
+            has_soil = (m_caps & 16) != 0
+            soil_val = float(latest_data.get("soil", 0.0)) if has_soil else None
+        else:
+            slave = slaves.get(mac)
+            if not slave or not slave.get("online"):
+                continue
+            caps = int(slave.get("caps_mask", 0))
+            has_pump = (caps & 8) != 0
+            has_soil = (caps & 16) != 0
+            soil_val = float(slave.get("soil_moisture", 0.0)) if has_soil else None
+
+        if not has_pump:
+            continue
+
+        trigger_reason = None
+        if rule.get("auto_mode") and has_soil and soil_val is not None and soil_val < float(rule["moisture_threshold"]):
+            trigger_reason = f"Soil moisture {soil_val:.1f}% < {rule['moisture_threshold']:.1f}%"
+        elif rule.get("schedule_enabled") and rule.get("schedule_time") == hhmm_now:
+            trigger_reason = f"Scheduled cycle at {hhmm_now}"
+
+        if trigger_reason:
+            dur = max(2, min(120, int(rule.get("duration_sec", 10))))
+            if mac == "MASTER":
+                res = handle_rpc_command("setStatePUMP", True, source="Auto Irrigation", target_node=SUB_DEVICE_NAME)
+            else:
+                res = handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "pump", "state": 1}, source="Auto Irrigation", target_node=mac)
+            if not isinstance(res, dict):
+                active_irrigation_shutoffs[mac] = {"stop_ts": now_s + dur, "rule_name": rule["name"]}
+                store.mark_rule_triggered(rule["id"], now_ms)
+                store.record_irrigation_log(
+                    rule["name"], mac, trigger_reason, soil_val, dur, dur * 18.0, "EXECUTED"
+                )
+
+
+def evaluate_climate_automation():
+    """Tự động điều khiển Quạt/Bơm theo trạng thái TinyML (HEAT_STRESS / MOLD_RISK / OPTIMAL) khi ở chế độ AUTO."""
+    if get_control_mode() != "AUTO":
+        return
+    if not _serial_is_open() or not serial_ready_data:
+        return
+
+    now_s = time.time()
+    ai_state = int(latest_data.get("ai_state", 0))
+    if ai_state == 1:  # HEAT_STRESS_DRY
+        target_fan_spd = 100
+        target_pump = True
+        reason = "TinyML HEAT_STRESS_DRY"
+    elif ai_state == 2:  # DISEASE_MOLD_RISK
+        target_fan_spd = 70
+        target_pump = False
+        reason = "TinyML DISEASE_MOLD_RISK"
+    else:  # OPTIMAL
+        target_fan_spd = 0
+        target_pump = False
+        reason = "TinyML OPTIMAL"
+
+    cooldown_sec = 10.0
+
+    # 1. Master Node
+    m_caps = int(latest_data.get("master_caps", 0))
+    if (m_caps & 4) != 0 and int(actuator_state.get("fan_speed", 0)) != target_fan_spd:
+        if (now_s - last_climate_auto_ts.get("MASTER_FAN", 0.0)) >= cooldown_sec:
+            handle_rpc_command("setStateFAN", target_fan_spd, source=f"AUTO ({reason})", target_node=SUB_DEVICE_NAME)
+            last_climate_auto_ts["MASTER_FAN"] = now_s
+
+    if (m_caps & 8) != 0 and "MASTER" not in active_irrigation_shutoffs and bool(actuator_state.get("pump", False)) != target_pump:
+        if (now_s - last_climate_auto_ts.get("MASTER_PUMP", 0.0)) >= cooldown_sec:
+            handle_rpc_command("setStatePUMP", target_pump, source=f"AUTO ({reason})", target_node=SUB_DEVICE_NAME)
+            last_climate_auto_ts["MASTER_PUMP"] = now_s
+
+    # 2. Paired Online ESP-NOW Slaves
+    for s in store.get_espnow_slaves():
+        if not s.get("online"):
+            continue
+        mac = s["mac"]
+        caps = int(s.get("caps_mask", 0))
+        if (caps & 4) != 0 and int(s.get("fan_speed", 0)) != target_fan_spd:
+            key_fan = f"{mac}_FAN"
+            if (now_s - last_climate_auto_ts.get(key_fan, 0.0)) >= cooldown_sec:
+                handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "fan", "state": target_fan_spd}, source=f"AUTO ({reason})", target_node=mac)
+                last_climate_auto_ts[key_fan] = now_s
+        if (caps & 8) != 0 and mac not in active_irrigation_shutoffs and bool(s.get("pump_state", False)) != target_pump:
+            key_pump = f"{mac}_PUMP"
+            if (now_s - last_climate_auto_ts.get(key_pump, 0.0)) >= cooldown_sec:
+                handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "pump", "state": 1 if target_pump else 0}, source=f"AUTO ({reason})", target_node=mac)
+                last_climate_auto_ts[key_pump] = now_s
+
+
+def _publish_system_heartbeat():
+    port_name = ""
+    ser_ok = False
+    with serial_lock:
+        if serial_conn and serial_conn.is_open:
+            ser_ok = True
+            port_name = getattr(serial_conn, "port", "") or ""
+    store.update_system_status(
+        serial_connected=ser_ok,
+        serial_ready=serial_ready_data,
+        serial_port=port_name,
+        mqtt_connected=is_connected,
+        coreiot_broker=f"{BROKER}:{PORT}",
+        coreiot_mode="GATEWAY_SYNC" if GATEWAY_SYNC_ENABLED else "DIRECT_DEVICE",
+        require_hardware=REQUIRE_HARDWARE,
+        master_caps=int(latest_data.get("master_caps", 0)),
+        master_soil=float(latest_data.get("soil", 0.0)),
+        master_fan_state=bool(actuator_state.get("fan", False)),
+        master_fan_speed=int(actuator_state.get("fan_speed", 0)),
+        master_pump_state=bool(actuator_state.get("pump", False)),
+        master_lcd_state=bool(actuator_state.get("lcd", True)),
+        master_light_state=bool(actuator_state.get("light", True)),
+    )
+    store.reconcile_commands(actuator_state, latest_slaves_info)
 
 
 def run_gateway():
@@ -439,8 +670,11 @@ def run_gateway():
     step = 0
     while True:
         try:
-            # 1. Execute any queued commands from the local Custom Dashboard
+            # 1. Execute any queued commands & automation loops, and update live heartbeat
             process_local_commands()
+            evaluate_irrigation_automation()
+            evaluate_climate_automation()
+            _publish_system_heartbeat()
 
             # 2. Require real hardware if configured
             if REQUIRE_HARDWARE and not serial_ready_data:
@@ -501,6 +735,8 @@ def run_gateway():
                 "pump_state": actuator_state["pump"],
                 "light_state": actuator_state["light"]
             }
+            if int(latest_data.get("master_caps", 0)) & 16:
+                telemetry["soil_moisture"] = round(float(latest_data.get("soil", 0.0)), 1)
 
             ts_ms = int(time.time() * 1000)
 

@@ -38,7 +38,7 @@ def train_and_export():
     
     header_destinations = [
         os.path.join(base_dir, "model.h"),
-        os.path.join(project_root, "firmware", "yolo_uno_greenhouse", "include", "model.h")
+        os.path.join(project_root, "firmware", "master_node", "include", "model.h")
     ]
 
     if not os.path.exists(dataset_path):

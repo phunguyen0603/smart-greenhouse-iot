@@ -15,6 +15,8 @@
   #define PIN_SOIL_ANALOG       1   // Cảm biến độ ẩm đất (chân A0 / GPIO 1)
   #define PIN_I2C_SDA           11  // Bus I2C SDA cho DHT20 & LCD
   #define PIN_I2C_SCL           12  // Bus I2C SCL cho DHT20 & LCD
+  #define PIN_RS485_TX          18  // D9 trên YoloUNO (ESP32-S3)
+  #define PIN_RS485_RX          21  // D10 trên YoloUNO (ESP32-S3)
 #else
   // Dành cho ESP32 DevKit / ESP32 NodeMCU thông thường
   #define PIN_RELAY_FAN         18  // Chân điều khiển Relay Quạt
@@ -24,6 +26,8 @@
   #define PIN_SOIL_ANALOG       34  // Cảm biến độ ẩm đất (chân ADC GPIO 34)
   #define PIN_I2C_SDA           21  // Bus I2C SDA mặc định ESP32
   #define PIN_I2C_SCL           22  // Bus I2C SCL mặc định ESP32
+  #define PIN_RS485_TX          17  // UART2 TX trên ESP32 DevKit
+  #define PIN_RS485_RX          16  // UART2 RX trên ESP32 DevKit
 #endif
 
 // Module Quạt & USB Pump Switch (OhStem/Grove 4-pin như ảnh) kích mức CAO (1 = ON, 0 = OFF).

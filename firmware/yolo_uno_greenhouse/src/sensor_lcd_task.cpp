@@ -8,6 +8,7 @@
 static DHT20 dht20(&Wire);
 static LiquidCrystal_I2C lcd(LCD_I2C_ADDR, 16, 2);
 static Adafruit_NeoPixel pixel(LED_COUNT, NEO_PIN, NEO_GRB + NEO_KHZ800);
+static RS485Sensor master_rs485;
 
 #define FILTER_WINDOW 5
 #define EMA_ALPHA     0.25f
@@ -47,6 +48,7 @@ void setup_sensor_lcd() {
     lcd.print("Init Sensors...");
 
     dht20.begin();
+    master_rs485.begin(Serial2, RS485_RX_PIN, RS485_TX_PIN);
     vTaskDelay(pdMS_TO_TICKS(1000));
 }
 
@@ -62,6 +64,16 @@ void sensor_lcd_task(void *pvParameters) {
     static float prev_humi = 75.0f;
 
     while (1) {
+        // 0. Poll RS485 Modbus / UART sensor on Master (Auto-detects type)
+        master_rs485.poll();
+        const RS485Data &rs = master_rs485.getData();
+        if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
+            glob_rs485_data = rs;
+            xSemaphoreGive(glob_data_mutex);
+        } else {
+            glob_rs485_data = rs;
+        }
+
         // 1. Gather 5 samples with 100ms interval for Median Filter (ignore invalid 0.0 / NaN readings)
         int valid_count = 0;
         for (int i = 0; i < FILTER_WINDOW; i++) {

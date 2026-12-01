@@ -24,6 +24,9 @@ CropType glob_active_crop = CROP_GENERAL_GREENHOUSE;
 // FreeRTOS Mutex
 SemaphoreHandle_t glob_data_mutex = NULL;
 
+// RS485 Sensor data on Master Node
+RS485Data glob_rs485_data = {};
+
 // Calculate VPD (kPa)
 float calculate_vpd(float temp, float humi) {
     if (humi < 0.0f) humi = 0.0f;

@@ -2,9 +2,11 @@
 #include <WiFi.h>
 #include <Wire.h>
 #include <esp_now.h>
+#include <esp_wifi.h>
 #include <Preferences.h>
 #include "DHT20.h"
 #include "LiquidCrystal_I2C.h"
+#include "RS485Sensor.h"
 #include "slave_config.h"
 #include "espnow_protocol.h"
 
@@ -13,6 +15,7 @@ static Preferences pref;
 static uint8_t master_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static uint8_t broadcast_mac[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 static char active_network_id[16] = DEFAULT_NETWORK_ID;
+static uint8_t active_wifi_channel = 1;
 static bool is_paired = false;
 
 // Trạng thái chấp hành & chân GPIO đang được gắn thiết bị (tự dò theo cổng Grove YoloUNO)
@@ -35,6 +38,7 @@ static DHT20 dht20(&Wire);
 static bool dht20_initialized = false;
 static LiquidCrystal_I2C *lcd_ptr = nullptr;
 static uint8_t detected_lcd_addr = 0;
+static RS485Sensor slave_rs485;
 
 // Chu kỳ Heartbeat & quét phần cứng (mỗi 3 giây)
 #define HEARTBEAT_INTERVAL_MS   3000
@@ -218,6 +222,12 @@ void detect_hardware_and_read_sensors() {
         }
     }
 
+    // 5. Quét Cảm biến RS485 qua UART (tự nhận diện Soil 7-in-1 / 4-in-1 / 2-in-1 / Air TH / UART Text)
+    slave_rs485.poll();
+    if (slave_rs485.getData().detected) {
+        caps |= CAP_RS485;
+    }
+
     detected_caps = caps;
 }
 
@@ -280,6 +290,15 @@ void send_heartbeat_to_master() {
     msg.fan_speed = current_fan_speed;
     msg.pump = current_pump_state;
     msg.lcd = current_lcd_state;
+    const RS485Data &rs = slave_rs485.getData();
+    msg.rs485_type  = rs.detected ? (uint8_t)rs.type : 0;
+    msg.rs485_temp  = rs.temp;
+    msg.rs485_moist = rs.moist;
+    msg.rs485_ec    = rs.ec;
+    msg.rs485_ph    = rs.ph;
+    msg.rs485_n     = rs.n;
+    msg.rs485_p     = rs.p;
+    msg.rs485_k     = rs.k;
     msg.timestamp = millis();
 
     if (is_paired) {
@@ -292,8 +311,10 @@ void send_heartbeat_to_master() {
     }
 }
 
-// Bắn yêu cầu xin ghép đôi (Broadcast PAIR_REQ kèm caps_mask)
+// Bắn yêu cầu xin ghép đôi (Broadcast PAIR_REQ kèm caps_mask, tự dò kênh 1..13)
 void send_pair_request() {
+    esp_wifi_set_channel(active_wifi_channel, WIFI_SECOND_CHAN_NONE);
+
     struct_greenhouse_msg req = {};
     req.msg_type = MSG_PAIR_REQ;
     req.caps_mask = detected_caps;
@@ -301,8 +322,12 @@ void send_pair_request() {
     strncpy(req.device_id, SLAVE_DEVICE_ID, sizeof(req.device_id));
     req.timestamp = millis();
 
-    esp_now_send(broadcast_mac, (uint8_t *)&req, sizeof(req));
-    Serial.printf("[Slave] Đang gửi PAIR_REQ (Caps=0x%02X)...\n", detected_caps);
+    esp_err_t res = esp_now_send(broadcast_mac, (uint8_t *)&req, sizeof(req));
+    Serial.printf("[Slave] Đang gửi PAIR_REQ (CH=%u, Caps=0x%02X, res=%d)...\n",
+                  active_wifi_channel, detected_caps, (int)res);
+
+    // Chuyển kênh tiếp theo (1..13) cho lần gửi kế tiếp nếu chưa ghép đôi
+    active_wifi_channel = (active_wifi_channel % 13) + 1;
 }
 
 // Callback khi có gói tin ESP-NOW gửi đến
@@ -314,6 +339,11 @@ void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int len) {
 
     // 1. Nhận phản hồi ghép đôi từ Master (PAIR_ACK)
     if (msg.msg_type == MSG_PAIR_ACK) {
+        uint8_t primary_ch = 1;
+        wifi_second_chan_t second_ch = WIFI_SECOND_CHAN_NONE;
+        esp_wifi_get_channel(&primary_ch, &second_ch);
+        active_wifi_channel = primary_ch;
+
         memcpy(master_mac, mac, 6);
         strncpy(active_network_id, msg.network_id, sizeof(active_network_id));
         is_paired = true;
@@ -321,6 +351,7 @@ void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int len) {
         pref.putBool("paired", true);
         pref.putBytes("master_mac", master_mac, 6);
         pref.putString("net_id", active_network_id);
+        pref.putUChar("wifi_ch", active_wifi_channel);
 
         register_peer(master_mac);
 
@@ -394,6 +425,9 @@ void setup() {
     Wire.setClock(100000);
     Wire.setTimeOut(1000);
 
+    // Khởi tạo cổng UART nối với mạch chuyển RS485-UART
+    slave_rs485.begin(Serial2, PIN_RS485_RX, PIN_RS485_TX);
+
     // Quét phần cứng lần đầu ngay khi khởi động
     detect_hardware_and_read_sensors();
     update_slave_lcd();
@@ -411,11 +445,14 @@ void setup() {
         pref.getBytes("master_mac", master_mac, 6);
         String net = pref.getString("net_id", DEFAULT_NETWORK_ID);
         strncpy(active_network_id, net.c_str(), sizeof(active_network_id));
+        active_wifi_channel = pref.getUChar("wifi_ch", 1);
+        if (active_wifi_channel < 1 || active_wifi_channel > 13) active_wifi_channel = 1;
     }
 
     WiFi.mode(WIFI_STA);
     WiFi.disconnect();
-    Serial.printf("[Wi-Fi] Slave MAC: %s\n", WiFi.macAddress().c_str());
+    esp_wifi_set_channel(active_wifi_channel, WIFI_SECOND_CHAN_NONE);
+    Serial.printf("[Wi-Fi] Slave MAC: %s | CH=%u\n", WiFi.macAddress().c_str(), active_wifi_channel);
 
     if (esp_now_init() != ESP_OK) {
         Serial.println("[ESP-NOW] Init Failed!");

@@ -59,6 +59,14 @@ void load_slaves_from_nvs() {
         glob_slaves[i].temp = 0.0f;
         glob_slaves[i].humi = 0.0f;
         glob_slaves[i].sensor_val = 0.0f;
+        glob_slaves[i].rs485_type = 0;
+        glob_slaves[i].rs485_temp = 0.0f;
+        glob_slaves[i].rs485_moist = 0.0f;
+        glob_slaves[i].rs485_ec = 0.0f;
+        glob_slaves[i].rs485_ph = 0.0f;
+        glob_slaves[i].rs485_n = 0;
+        glob_slaves[i].rs485_p = 0;
+        glob_slaves[i].rs485_k = 0;
         glob_slaves[i].fan_status = false;
         glob_slaves[i].fan_speed = 0;
         glob_slaves[i].pump_status = false;
@@ -144,7 +152,9 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             ack_msg.lcd = glob_slaves[existing_idx].lcd_status;
             ack_msg.timestamp = millis();
 
-            esp_now_send(mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
+            esp_err_t res = esp_now_send(mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
+            Serial.printf("[ESP-NOW] Node đã kết nạp xin ghép đôi lại: %s [%s] -> gửi PAIR_ACK (res=%d)\n",
+                          msg.device_id, mac_str, (int)res);
             return;
         }
 
@@ -173,6 +183,14 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             glob_slaves[idx].temp = msg.temp;
             glob_slaves[idx].humi = msg.humi;
             glob_slaves[idx].sensor_val = msg.soil; // Độ ẩm đất riêng của node
+            glob_slaves[idx].rs485_type = msg.rs485_type;
+            glob_slaves[idx].rs485_temp = msg.rs485_temp;
+            glob_slaves[idx].rs485_moist = msg.rs485_moist;
+            glob_slaves[idx].rs485_ec = msg.rs485_ec;
+            glob_slaves[idx].rs485_ph = msg.rs485_ph;
+            glob_slaves[idx].rs485_n = msg.rs485_n;
+            glob_slaves[idx].rs485_p = msg.rs485_p;
+            glob_slaves[idx].rs485_k = msg.rs485_k;
             glob_slaves[idx].fan_status = msg.fan;
             glob_slaves[idx].fan_speed = msg.fan_speed;
             glob_slaves[idx].pump_status = msg.pump;
@@ -234,6 +252,14 @@ bool espnow_accept_slave(const char *mac_str) {
         glob_slaves[idx].caps_mask = 0;
         glob_slaves[idx].temp = 0.0f;
         glob_slaves[idx].humi = 0.0f;
+        glob_slaves[idx].rs485_type = 0;
+        glob_slaves[idx].rs485_temp = 0.0f;
+        glob_slaves[idx].rs485_moist = 0.0f;
+        glob_slaves[idx].rs485_ec = 0.0f;
+        glob_slaves[idx].rs485_ph = 0.0f;
+        glob_slaves[idx].rs485_n = 0;
+        glob_slaves[idx].rs485_p = 0;
+        glob_slaves[idx].rs485_k = 0;
         glob_slaves[idx].fan_status = false;
         glob_slaves[idx].fan_speed = 0;
         glob_slaves[idx].pump_status = false;
@@ -381,7 +407,7 @@ void setup_espnow() {
     if (esp_now_add_peer(&peer_info) != ESP_OK) {
         Serial.println("[ESP-NOW] Failed to add broadcast peer!");
     } else {
-        Serial.println("[ESP-NOW] Broadcast transport & Individual Slave Controller ready.");
+        Serial.printf("[ESP-NOW] Ready | MAC=%s | CH=%d\n", WiFi.macAddress().c_str(), WiFi.channel());
     }
 
     // Tải các Node con đã kết nạp từ Flash (NVS)

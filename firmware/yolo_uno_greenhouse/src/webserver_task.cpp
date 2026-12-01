@@ -78,6 +78,7 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
           <div class="metric"><div class="val" id="vpd">--</div><div class="label">VPD (kPa)</div></div>
           <div class="metric"><div class="val" id="time">--</div><div class="label">AI Inference (us)</div></div>
         </div>
+        <div id="masterRs485Box"></div>
         <h4 style="margin:0 0 8px; color:#444; font-size:13px;">ĐIỀU KHIỂN TẠI CHỖ (MASTER NODE):</h4>
         <div class="actuators">
           <button class="btn btn-off" id="masterFanBtn" onclick="toggleMaster('fan')">QUẠT MASTER: OFF</button>
@@ -137,6 +138,36 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
       document.getElementById('btnTabSet').className = 'tab-btn ' + (tab === 'set' ? 'active' : '');
     }
 
+    function renderRs485Box(rs, isAlive) {
+      if (!rs || !rs.detected || !rs.type) return '';
+      const t = rs.type;
+      const bg = isAlive ? '#eef7f0' : '#f5f5f5';
+      const bd = isAlive ? '#a5d6a7' : '#ddd';
+      const tc = isAlive ? '#1b5e20' : '#888';
+      let h = '<div style="margin:10px 0; background:' + bg + '; border:1px solid ' + bd + '; border-radius:8px; padding:10px;">';
+      h += '<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">';
+      h += '  <b style="font-size:12px; color:' + tc + ';">🔌 RS485: ' + (rs.type_name || 'Modbus RTU') + '</b>';
+      if (rs.baud) h += '  <span style="font-size:10px; color:#666;">' + rs.baud + ' bps</span>';
+      h += '</div>';
+      h += '<div class="grid" style="margin-bottom:0;">';
+      if (t === 4) {
+        h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.temp || 0).toFixed(1) + '&deg;C</div><div class="label">Nhiệt độ RS485</div></div>';
+        h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.moist || 0).toFixed(1) + '%</div><div class="label">Độ ẩm RS485</div></div>';
+      } else {
+        h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.moist || 0).toFixed(1) + '%</div><div class="label">Ẩm đất RS485</div></div>';
+        h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.temp || 0).toFixed(1) + '&deg;C</div><div class="label">Nhiệt đất RS485</div></div>';
+        if (t === 1 || t === 2 || t === 6) {
+          h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.ec || 0).toFixed(0) + '</div><div class="label">EC (uS/cm)</div></div>';
+          h += '<div class="metric"><div class="val" style="font-size:16px;">' + Number(rs.ph || 0).toFixed(1) + '</div><div class="label">Độ pH</div></div>';
+        }
+        if (t === 1 || (t === 6 && (rs.n > 0 || rs.p > 0 || rs.k > 0))) {
+          h += '<div class="metric" style="grid-column:span 2;"><div class="val" style="font-size:15px;">N:' + (rs.n || 0) + ' | P:' + (rs.p || 0) + ' | K:' + (rs.k || 0) + '</div><div class="label">NPK (mg/kg)</div></div>';
+        }
+      }
+      h += '</div></div>';
+      return h;
+    }
+
     async function updateData() {
       try {
         const res = await fetch('/api/data');
@@ -148,6 +179,8 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
         const box = document.getElementById('aiBox');
         box.innerText = "TinyML State: " + d.state_str + " (" + (d.conf * 100).toFixed(0) + "%)";
         box.className = "ai-box " + (d.state == 0 ? "ai-optimal" : (d.state == 1 ? "ai-heat" : "ai-mold"));
+
+        document.getElementById('masterRs485Box').innerHTML = renderRs485Box(d.rs485, true);
 
         const fBtn = document.getElementById('masterFanBtn');
         fBtn.innerText = "QUẠT MASTER: " + (d.fan ? "ON" : "OFF");
@@ -252,6 +285,7 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
             const hasFan = (caps & 4) !== 0;
             const hasPump = (caps & 8) !== 0;
             const hasSoil = (caps & 16) !== 0;
+            const hasRs485 = (caps & 32) !== 0;
 
             html += '<div class="slave-card" style="' + cardBorder + '">';
             html += '  <div style="display:flex; justify-content:space-between; align-items:center;">';
@@ -283,6 +317,10 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
               html += '  </div>';
             }
 
+            if (hasRs485 && s.rs485) {
+              html += renderRs485Box(s.rs485, isAlive);
+            }
+
             if (hasFan || hasPump || hasLcd) {
               html += '  <div style="font-size:11px; font-weight:600; color:#555; margin:8px 0 6px;">ĐIỀU KHIỂN THIẾT BỊ ĐÃ NHẬN DIỆN:</div>';
               html += '  <div class="actuators">';
@@ -301,7 +339,7 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
                 html += '    <button class="btn" style="background:#eee; color:#999; cursor:not-allowed;" onclick="alert(\'Node con đang mất kết nối (Offline)!\')">THIẾT BỊ: OFFLINE</button>';
               }
               html += '  </div>';
-            } else if (isAlive) {
+            } else if (isAlive && !hasDht && !hasSoil && !hasRs485) {
               html += '  <div style="font-size:11px; color:#888; margin:8px 0;">Chưa phát hiện thiết bị ngoại vi nào đang cắm trên Node con này.</div>';
             }
 
@@ -368,15 +406,43 @@ static void handle_captive_redirect() {
     server.send(200, "text/html", HTML_INDEX);
 }
 
+static String build_rs485_json(bool detected, uint8_t type, uint32_t baud, float temp, float moist, float ec, float ph, uint16_t n, uint16_t p, uint16_t k) {
+    if (!detected || type == 0) {
+        return "{\"detected\":false,\"type\":0}";
+    }
+    String s = "{\"detected\":true";
+    s += ",\"type\":" + String(type);
+    s += ",\"type_name\":\"" + String(RS485Sensor::getTypeName((RS485SensorType)type)) + "\"";
+    if (baud > 0) s += ",\"baud\":" + String(baud);
+    s += ",\"temp\":" + String(temp, 1);
+    s += ",\"moist\":" + String(moist, 1);
+    s += ",\"ec\":" + String(ec, 0);
+    s += ",\"ph\":" + String(ph, 1);
+    s += ",\"n\":" + String(n);
+    s += ",\"p\":" + String(p);
+    s += ",\"k\":" + String(k);
+    s += "}";
+    return s;
+}
+
 static void handle_data() {
-    char json[256];
-    snprintf(json, sizeof(json),
-             "{\"temp\":%.2f,\"humi\":%.2f,\"vpd\":%.3f,\"state\":%d,\"state_str\":\"%s\",\"conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"pump\":%s}",
-             glob_temperature, glob_humidity, glob_vpd,
-             glob_ai_state, getStateString((ClimateHealthState)glob_ai_state),
-             glob_ai_confidence, glob_inference_time_us,
-             glob_fan_state ? "true" : "false",
-             glob_pump_state ? "true" : "false");
+    RS485Data rs = glob_rs485_data;
+    if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(30)) == pdTRUE) {
+        rs = glob_rs485_data;
+        xSemaphoreGive(glob_data_mutex);
+    }
+    String json = "{";
+    json += "\"temp\":" + String(glob_temperature, 2) + ",";
+    json += "\"humi\":" + String(glob_humidity, 2) + ",";
+    json += "\"vpd\":" + String(glob_vpd, 3) + ",";
+    json += "\"state\":" + String(glob_ai_state) + ",";
+    json += "\"state_str\":\"" + String(getStateString((ClimateHealthState)glob_ai_state)) + "\",";
+    json += "\"conf\":" + String(glob_ai_confidence, 2) + ",";
+    json += "\"infer_us\":" + String(glob_inference_time_us) + ",";
+    json += "\"fan\":" + String(glob_fan_state ? "true" : "false") + ",";
+    json += "\"pump\":" + String(glob_pump_state ? "true" : "false") + ",";
+    json += "\"rs485\":" + build_rs485_json(rs.detected, (uint8_t)rs.type, rs.baudrate, rs.temp, rs.moist, rs.ec, rs.ph, rs.n, rs.p, rs.k);
+    json += "}";
     server.send(200, "application/json", json);
 }
 
@@ -451,7 +517,10 @@ static void handle_slaves() {
         json += "\"fan_speed\":" + String(glob_slaves[i].fan_speed) + ",";
         json += "\"pump\":" + String(glob_slaves[i].pump_status ? "true" : "false") + ",";
         json += "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + ",";
-        json += "\"sensor\":" + String(glob_slaves[i].sensor_val, 1);
+        json += "\"sensor\":" + String(glob_slaves[i].sensor_val, 1) + ",";
+        json += "\"rs485\":" + build_rs485_json((glob_slaves[i].caps_mask & CAP_RS485) != 0, glob_slaves[i].rs485_type, 0,
+                                                glob_slaves[i].rs485_temp, glob_slaves[i].rs485_moist, glob_slaves[i].rs485_ec,
+                                                glob_slaves[i].rs485_ph, glob_slaves[i].rs485_n, glob_slaves[i].rs485_p, glob_slaves[i].rs485_k);
         json += "}";
     }
 
@@ -482,10 +551,10 @@ static void handle_pairing() {
 
 void setup_webserver() {
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(AP_SSID); // Open Wi-Fi Network
+    WiFi.softAP(AP_SSID, nullptr, 1); // Open Wi-Fi Network, fixed channel 1 for ESP-NOW sync
 
     Serial.println("[WebServer] Access Point started:");
-    Serial.printf("  SSID: %s\n", AP_SSID);
+    Serial.printf("  SSID: %s (CH=%d)\n", AP_SSID, WiFi.channel());
     Serial.printf("  IP:   %s\n", WiFi.softAPIP().toString().c_str());
 
     dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());

@@ -12,6 +12,7 @@
 #define CAP_FAN               (1 << 2)  // 0x04: Mini Fan (Digital 0/1)
 #define CAP_PUMP              (1 << 3)  // 0x08: Water Pump (Digital 0/1)
 #define CAP_SOIL              (1 << 4)  // 0x10: Soil Moisture Sensor (Analog)
+#define CAP_RS485             (1 << 5)  // 0x20: RS485 Modbus / UART Sensor (Auto-detected)
 
 enum MessageType : uint8_t {
     MSG_TELEMETRY    = 1,   // Periodic broadcast from Master
@@ -37,6 +38,14 @@ typedef struct struct_greenhouse_msg {
     uint8_t fan_speed;         // Fan PWM speed (0-100%)
     bool pump;                 // Pump state (0/1)
     bool lcd;                  // LCD backlight state (0/1)
+    uint8_t rs485_type;        // RS485SensorType enum (0 = none)
+    float rs485_temp;          // RS485 Temperature (°C)
+    float rs485_moist;         // RS485 Soil Moisture / Air Humi (%)
+    float rs485_ec;            // RS485 EC (uS/cm)
+    float rs485_ph;            // RS485 pH (0-14)
+    uint16_t rs485_n;          // RS485 Nitrogen (mg/kg)
+    uint16_t rs485_p;          // RS485 Phosphorus (mg/kg)
+    uint16_t rs485_k;          // RS485 Potassium (mg/kg)
     uint32_t timestamp;        // Millis
 } struct_greenhouse_msg;
 

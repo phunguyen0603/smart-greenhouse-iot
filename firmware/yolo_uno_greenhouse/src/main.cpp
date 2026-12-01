@@ -13,11 +13,13 @@ void serial_uplink_task(void *pvParameters) {
         float ai_cf = glob_ai_confidence;
         uint32_t inf_us = glob_inference_time_us;
         bool fan = glob_fan_state, pump = glob_pump_state, light = glob_light_state;
+        RS485Data rs = glob_rs485_data;
 
         if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             t = glob_temperature; h = glob_humidity; dt = glob_delta_temp; dh = glob_delta_humi; vpd = glob_vpd;
             ai_st = glob_ai_state; ai_cf = glob_ai_confidence; inf_us = glob_inference_time_us;
             fan = glob_fan_state; pump = glob_pump_state; light = glob_light_state;
+            rs = glob_rs485_data;
             xSemaphoreGive(glob_data_mutex);
         }
 
@@ -45,7 +47,11 @@ void serial_uplink_task(void *pvParameters) {
         }
         slaves_json += "]";
 
-        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"pump\":%s,\"light\":%s,\"slaves\":%d,\"slaves_info\":%s}\n",
+        String rs485_json = rs.detected
+            ? (",\"rs485\":{\"type\":" + String((int)rs.type) + ",\"name\":\"" + String(RS485Sensor::getTypeName(rs.type)) + "\",\"temp\":" + String(rs.temp, 1) + ",\"moist\":" + String(rs.moist, 1) + ",\"ec\":" + String(rs.ec, 0) + ",\"ph\":" + String(rs.ph, 1) + ",\"n\":" + String(rs.n) + ",\"p\":" + String(rs.p) + ",\"k\":" + String(rs.k) + "}")
+            : "";
+
+        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"pump\":%s,\"light\":%s,\"slaves\":%d,\"slaves_info\":%s%s}\n",
                       t, h, dt, dh, vpd,
                       ai_st, getStateString((ClimateHealthState)ai_st),
                       ai_cf, inf_us,
@@ -53,7 +59,8 @@ void serial_uplink_task(void *pvParameters) {
                       pump ? "true" : "false",
                       light ? "true" : "false",
                       glob_slave_count,
-                      slaves_json.c_str());
+                      slaves_json.c_str(),
+                      rs485_json.c_str());
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
 }

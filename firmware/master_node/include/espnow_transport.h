@@ -23,10 +23,14 @@ typedef struct {
     uint16_t rs485_n;          // RS485 N
     uint16_t rs485_p;          // RS485 P
     uint16_t rs485_k;          // RS485 K
+    float lux;                 // BH1750 Light Intensity (Lux)
+    float co2;                 // SCD40/41 CO2 (ppm)
     bool fan_status;           // Trạng thái quạt riêng của node này
     uint8_t fan_speed;         // Tốc độ PWM quạt (0-100%)
     bool pump_status;          // Trạng thái máy bơm riêng của node này
     bool lcd_status;           // Trạng thái đèn nền LCD của node này
+    uint8_t lmk[16];           // Session LMK cho mã hóa ESP-NOW
+    uint32_t paired_at_ms;     // Thời điểm vừa kết nạp (cho grace period handshake)
     uint32_t last_seen_ms;
     bool is_paired;
 } SlaveNodeInfo;
@@ -47,8 +51,11 @@ extern uint32_t glob_pairing_end_ms;
 
 void setup_espnow();
 void espnow_task(void *pvParameters);
-void espnow_send_command(bool fan, bool pump); // Master local / broadcast
+void espnow_send_command(bool fan, bool pump); // Deliberate Mesh Broadcast (when MESH_CMD requested)
+bool espnow_send_mesh_command(const char *target, int state_or_val);
 bool espnow_control_slave(const char *mac_str, const char *target, int state_or_toggle); // Điều khiển riêng từng Slave
+bool espnow_send_entity_cmd(const char *mac_str, uint8_t entity_type, uint8_t channel, float value);
+bool espnow_rename_slave(const char *mac_str, const char *new_id);
 void espnow_start_pairing(uint32_t duration_sec = 60);
 void espnow_stop_pairing();
 

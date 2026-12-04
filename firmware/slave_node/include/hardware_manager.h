@@ -9,6 +9,8 @@ typedef struct {
     float temp;
     float humi;
     float soil;
+    float lux;
+    float co2;
     bool fan_state;
     uint8_t fan_speed;
     bool pump_state;
@@ -19,6 +21,7 @@ void hardware_init();
 void hardware_scan_and_read();
 void hardware_update_lcd();
 void hardware_apply_actuators(uint8_t fan_speed_pct, bool pump_on, bool lcd_on);
+void hardware_apply_entity(uint8_t entity_type, uint8_t channel, float value);
 void hardware_failsafe_shutdown();
 void hardware_set_status_led(bool on);
 void hardware_blink_reset_led();

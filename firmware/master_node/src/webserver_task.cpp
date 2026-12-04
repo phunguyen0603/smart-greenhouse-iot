@@ -495,13 +495,11 @@ static void handle_toggle() {
     String target = server.hasArg("target") ? server.arg("target") : "fan";
 
     if (node == "master") {
-        // Điều khiển thiết bị Master tại chỗ + broadcast ESP-NOW
+        // Điều khiển thiết bị nội bộ của Master (tách khỏi Slave broadcast)
         if (target == "fan") {
             master_apply_fan_pwm(glob_fan_state ? 0 : 100);
-            espnow_send_command(glob_fan_state, glob_pump_state);
         } else if (target == "pump") {
             master_apply_pump(!glob_pump_state);
-            espnow_send_command(glob_fan_state, glob_pump_state);
         } else if (target == "lcd") {
             master_apply_lcd(!glob_lcd_state);
         } else if (target == "light") {
@@ -593,6 +591,8 @@ static void handle_pairing() {
         } else if (action == "remove" && server.hasArg("mac")) {
             String mac = server.arg("mac");
             espnow_remove_slave(mac.c_str());
+        } else if (action == "rename" && server.hasArg("mac") && server.hasArg("name")) {
+            espnow_rename_slave(server.arg("mac").c_str(), server.arg("name").c_str());
         }
     }
     server.send(200, "application/json", "{\"status\":\"ok\"}");

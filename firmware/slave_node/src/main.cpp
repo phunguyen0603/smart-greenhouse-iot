@@ -19,6 +19,7 @@ void setup() {
 
     hardware_init();
     espnow_slave_init();
+    Serial.printf("   Unique Node ID: %s | Role: %s\n", espnow_slave_get_device_id(), SLAVE_ROLE);
 }
 
 void loop() {

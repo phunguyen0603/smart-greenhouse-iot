@@ -45,6 +45,7 @@ class GreenhouseStore:
                 CREATE TABLE IF NOT EXISTS telemetry_history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     node_id TEXT NOT NULL,
+                    zone_id TEXT DEFAULT 'ZONE_A',
                     ts_ms INTEGER NOT NULL,
                     temperature REAL,
                     humidity REAL,
@@ -125,10 +126,13 @@ class GreenhouseStore:
                     temperature REAL DEFAULT 0.0,
                     humidity REAL DEFAULT 0.0,
                     soil_moisture REAL DEFAULT 0.0,
+                    lux REAL DEFAULT 0.0,
+                    co2 REAL DEFAULT 0.0,
                     fan_state INTEGER DEFAULT 0,
                     fan_speed INTEGER DEFAULT 0,
                     pump_state INTEGER DEFAULT 0,
                     lcd_state INTEGER DEFAULT 1,
+                    rs485_json TEXT DEFAULT '',
                     updated_at_ms INTEGER NOT NULL
                 );
 
@@ -144,11 +148,49 @@ class GreenhouseStore:
                     require_hardware INTEGER DEFAULT 1,
                     master_caps INTEGER DEFAULT 0,
                     master_soil REAL DEFAULT 0.0,
+                    master_lux REAL DEFAULT 0.0,
+                    master_co2 REAL DEFAULT 0.0,
                     master_fan_state INTEGER DEFAULT 0,
                     master_fan_speed INTEGER DEFAULT 0,
                     master_pump_state INTEGER DEFAULT 0,
                     master_lcd_state INTEGER DEFAULT 1,
-                    master_light_state INTEGER DEFAULT 1
+                    master_light_state INTEGER DEFAULT 1,
+                    master_rs485_json TEXT DEFAULT '',
+                    active_source TEXT DEFAULT ''
+                );
+
+                CREATE TABLE IF NOT EXISTS node_telemetry_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    node_id TEXT NOT NULL,
+                    node_name TEXT NOT NULL,
+                    ts_ms INTEGER NOT NULL,
+                    temperature REAL,
+                    humidity REAL,
+                    vpd REAL,
+                    soil_moisture REAL,
+                    lux REAL,
+                    co2 REAL,
+                    caps_mask INTEGER DEFAULT 0,
+                    rs485_json TEXT DEFAULT ''
+                );
+                CREATE INDEX IF NOT EXISTS idx_node_tel_node_ts ON node_telemetry_history(node_id, ts_ms DESC);
+
+                CREATE TABLE IF NOT EXISTS zones (
+                    zone_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    crop_profile TEXT DEFAULT 'General Greenhouse',
+                    temp_high REAL DEFAULT 33.0,
+                    temp_low REAL DEFAULT 18.0,
+                    humi_high REAL DEFAULT 88.0,
+                    humi_low REAL DEFAULT 45.0,
+                    vpd_high REAL DEFAULT 1.80,
+                    vpd_low REAL DEFAULT 0.45,
+                    fusion_mode TEXT DEFAULT 'auto'
+                );
+
+                CREATE TABLE IF NOT EXISTS node_zone_map (
+                    node_id TEXT PRIMARY KEY,
+                    zone_id TEXT NOT NULL DEFAULT 'ZONE_A'
                 );
 
                 CREATE TABLE IF NOT EXISTS irrigation_rules (
@@ -184,9 +226,25 @@ class GreenhouseStore:
                     pref_value TEXT NOT NULL
                 );
             """)
+            th_cols = [r["name"] for r in conn.execute("PRAGMA table_info(telemetry_history)").fetchall()]
+            if "zone_id" not in th_cols:
+                conn.execute("ALTER TABLE telemetry_history ADD COLUMN zone_id TEXT DEFAULT 'ZONE_A'")
+
             cols = [r["name"] for r in conn.execute("PRAGMA table_info(espnow_slaves)").fetchall()]
             if "fan_speed" not in cols:
                 conn.execute("ALTER TABLE espnow_slaves ADD COLUMN fan_speed INTEGER DEFAULT 0")
+            if "rs485_json" not in cols:
+                conn.execute("ALTER TABLE espnow_slaves ADD COLUMN rs485_json TEXT DEFAULT ''")
+            if "lux" not in cols:
+                conn.execute("ALTER TABLE espnow_slaves ADD COLUMN lux REAL DEFAULT 0.0")
+            if "co2" not in cols:
+                conn.execute("ALTER TABLE espnow_slaves ADD COLUMN co2 REAL DEFAULT 0.0")
+
+            nt_cols = [r["name"] for r in conn.execute("PRAGMA table_info(node_telemetry_history)").fetchall()]
+            if "lux" not in nt_cols:
+                conn.execute("ALTER TABLE node_telemetry_history ADD COLUMN lux REAL")
+            if "co2" not in nt_cols:
+                conn.execute("ALTER TABLE node_telemetry_history ADD COLUMN co2 REAL")
 
             cmd_cols = [r["name"] for r in conn.execute("PRAGMA table_info(command_queue)").fetchall()]
             if "status" not in cmd_cols:
@@ -200,17 +258,29 @@ class GreenhouseStore:
             for col_name, col_def in [
                 ("master_caps", "INTEGER DEFAULT 0"),
                 ("master_soil", "REAL DEFAULT 0.0"),
+                ("master_lux", "REAL DEFAULT 0.0"),
+                ("master_co2", "REAL DEFAULT 0.0"),
                 ("master_fan_state", "INTEGER DEFAULT 0"),
                 ("master_fan_speed", "INTEGER DEFAULT 0"),
                 ("master_pump_state", "INTEGER DEFAULT 0"),
                 ("master_lcd_state", "INTEGER DEFAULT 1"),
                 ("master_light_state", "INTEGER DEFAULT 1"),
+                ("master_rs485_json", "TEXT DEFAULT ''"),
+                ("active_source", "TEXT DEFAULT ''"),
             ]:
                 if col_name not in sys_cols:
                     conn.execute(f"ALTER TABLE system_status ADD COLUMN {col_name} {col_def}")
 
     def _seed_default_topology(self):
         with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO zones (
+                    zone_id, name, crop_profile, temp_high, temp_low,
+                    humi_high, humi_low, vpd_high, vpd_low, fusion_mode
+                ) VALUES ('ZONE_A', 'Zone A · Main Greenhouse', 'General Greenhouse', 33.0, 18.0, 88.0, 45.0, 1.80, 0.45, 'auto')
+                """
+            )
             gw_count = conn.execute("SELECT COUNT(*) FROM topology_gateways").fetchone()[0]
             if gw_count > 0:
                 return
@@ -259,18 +329,19 @@ class GreenhouseStore:
             return conn.execute("SELECT COUNT(*) FROM telemetry_buffer").fetchone()[0]
 
     # ---------------- Live Telemetry Feed (T10 / N06) ----------------
-    def record_telemetry(self, node_id, ts_ms, t):
+    def record_telemetry(self, node_id, ts_ms, t, zone_id="ZONE_A"):
         with self._lock, self._connect() as conn:
             conn.execute(
                 """
                 INSERT INTO telemetry_history (
-                    node_id, ts_ms, temperature, humidity, vpd, ai_state, ai_state_str,
+                    node_id, zone_id, ts_ms, temperature, humidity, vpd, ai_state, ai_state_str,
                     predicted_temp_60m, predicted_vpd_60m, thermal_shock_risk, dew_risk,
                     fan_state, pump_state, light_state
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     node_id,
+                    zone_id or "ZONE_A",
                     ts_ms,
                     t.get("temperature"),
                     t.get("humidity"),
@@ -286,14 +357,18 @@ class GreenhouseStore:
                     int(bool(t.get("light_state", True))),
                 ),
             )
-            # Keep the most recent 2000 rows to prevent unbounded file growth
             conn.execute(
-                "DELETE FROM telemetry_history WHERE id NOT IN (SELECT id FROM telemetry_history ORDER BY id DESC LIMIT 2000)"
+                "DELETE FROM telemetry_history WHERE id NOT IN (SELECT id FROM telemetry_history ORDER BY id DESC LIMIT 3000)"
             )
 
-    def get_recent_telemetry(self, node_id=None, limit=180):
+    def get_recent_telemetry(self, node_id=None, limit=180, zone_id=None):
         with self._lock, self._connect() as conn:
-            if node_id:
+            if zone_id:
+                rows = conn.execute(
+                    "SELECT * FROM telemetry_history WHERE COALESCE(zone_id, 'ZONE_A') = ? ORDER BY id DESC LIMIT ?",
+                    (zone_id, limit),
+                ).fetchall()
+            elif node_id:
                 rows = conn.execute(
                     "SELECT * FROM telemetry_history WHERE node_id = ? ORDER BY id DESC LIMIT ?",
                     (node_id, limit),
@@ -304,6 +379,111 @@ class GreenhouseStore:
                     (limit,),
                 ).fetchall()
             return [dict(r) for r in reversed(rows)]
+
+    @staticmethod
+    def _serialize_rs485(rs485_obj):
+        if not isinstance(rs485_obj, dict):
+            return ""
+        detected = bool(rs485_obj.get("detected", False)) or int(rs485_obj.get("type", 0) or 0) > 0
+        if not detected:
+            return ""
+        return json.dumps(rs485_obj, ensure_ascii=False)
+
+    @staticmethod
+    def _parse_rs485(raw):
+        if not raw:
+            return None
+        try:
+            obj = json.loads(raw)
+        except Exception:
+            return None
+        if not isinstance(obj, dict):
+            return None
+        if bool(obj.get("detected", False)) or int(obj.get("type", 0) or 0) > 0:
+            return obj
+        return None
+
+    def record_node_telemetry(
+        self,
+        *,
+        node_id: str,
+        node_name: str,
+        ts_ms: int,
+        temperature: float,
+        humidity: float,
+        vpd: float,
+        soil_moisture: float = None,
+        lux: float = None,
+        co2: float = None,
+        caps_mask: int = 0,
+        rs485: dict = None,
+    ):
+        rs485_json = self._serialize_rs485(rs485)
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO node_telemetry_history (
+                    node_id, node_name, ts_ms, temperature, humidity, vpd,
+                    soil_moisture, lux, co2, caps_mask, rs485_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    str(node_id),
+                    str(node_name),
+                    int(ts_ms),
+                    float(temperature) if temperature is not None else None,
+                    float(humidity) if humidity is not None else None,
+                    float(vpd) if vpd is not None else None,
+                    float(soil_moisture) if soil_moisture is not None else None,
+                    float(lux) if lux is not None else None,
+                    float(co2) if co2 is not None else None,
+                    int(caps_mask or 0),
+                    rs485_json,
+                ),
+            )
+            conn.execute(
+                "DELETE FROM node_telemetry_history WHERE id NOT IN (SELECT id FROM node_telemetry_history ORDER BY id DESC LIMIT 4000)"
+            )
+
+    def get_recent_node_telemetry(self, node_id=None, limit=360):
+        with self._lock, self._connect() as conn:
+            if node_id:
+                rows = conn.execute(
+                    "SELECT * FROM node_telemetry_history WHERE node_id = ? ORDER BY ts_ms DESC LIMIT ?",
+                    (node_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM node_telemetry_history ORDER BY ts_ms DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            result = []
+            for r in reversed(rows):
+                item = dict(r)
+                item["rs485"] = self._parse_rs485(item.get("rs485_json"))
+                result.append(item)
+            return result
+
+    def get_latest_node_snapshots(self):
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT n1.*
+                FROM node_telemetry_history n1
+                INNER JOIN (
+                    SELECT node_id, MAX(id) AS max_id
+                    FROM node_telemetry_history
+                    GROUP BY node_id
+                ) n2 ON n1.id = n2.max_id
+                ORDER BY n1.id ASC
+                """
+            ).fetchall()
+            out = {}
+            for r in rows:
+                item = dict(r)
+                item["rs485"] = self._parse_rs485(item.get("rs485_json"))
+                out[item["node_id"]] = item
+            return out
 
     # ---------------- Event Detection & Recording (N06) ----------------
     def record_event(self, node_id, master_id, event_type, severity, description, snapshot=None):
@@ -530,17 +710,23 @@ class GreenhouseStore:
             else:
                 conn.execute("DELETE FROM espnow_slaves")
 
+            used_ids = set()
             for idx, s in enumerate(slaves_list, start=1):
                 mac = s.get("mac", "").strip()
                 if not mac:
                     continue
-                device_id = f"Slave-Relay-{idx:02d}"
+                raw_id = str(s.get("id") or "").strip()
+                device_id = raw_id or f"Slave-Relay-{idx:02d}"
+                if device_id in used_ids:
+                    device_id = f"{device_id}-{idx:02d}"
+                used_ids.add(device_id)
+                rs485_json = self._serialize_rs485(s.get("rs485"))
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO espnow_slaves (
                         mac, device_id, online, caps_mask, temperature, humidity,
-                        soil_moisture, fan_state, fan_speed, pump_state, lcd_state, updated_at_ms
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        soil_moisture, lux, co2, fan_state, fan_speed, pump_state, lcd_state, rs485_json, updated_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         mac,
@@ -550,10 +736,13 @@ class GreenhouseStore:
                         float(s.get("temp", 0.0)),
                         float(s.get("humi", 0.0)),
                         float(s.get("soil", 0.0)),
+                        float(s.get("lux", 0.0)),
+                        float(s.get("co2", 0.0)),
                         int(bool(s.get("fan", False))),
                         int(s.get("fan_speed", 100 if s.get("fan", False) else 0)),
                         int(bool(s.get("pump", False))),
                         int(bool(s.get("lcd", True))),
+                        rs485_json,
                         now_ms,
                     ),
                 )
@@ -562,16 +751,13 @@ class GreenhouseStore:
         with self._lock, self._connect() as conn:
             rows = [dict(r) for r in conn.execute("SELECT * FROM espnow_slaves ORDER BY rowid ASC").fetchall()]
             seen_ids = set()
-            has_dups = False
-            for r in rows:
-                did = r.get("device_id", "")
+            for idx, r in enumerate(rows, start=1):
+                did = r.get("device_id", "") or f"Slave-Relay-{idx:02d}"
                 if did in seen_ids:
-                    has_dups = True
-                    break
+                    did = f"Slave-Relay-{idx:02d}"
+                r["device_id"] = did
                 seen_ids.add(did)
-            if has_dups:
-                for idx, r in enumerate(rows, start=1):
-                    r["device_id"] = f"Slave-Relay-{idx:02d}"
+                r["rs485"] = self._parse_rs485(r.get("rs485_json"))
             return rows
 
     def update_espnow_slave_state(self, mac, fan=None, fan_speed=None, pump=None, lcd=None):
@@ -599,22 +785,28 @@ class GreenhouseStore:
         require_hardware: bool,
         master_caps: int = 0,
         master_soil: float = 0.0,
+        master_lux: float = 0.0,
+        master_co2: float = 0.0,
         master_fan_state: bool = False,
         master_fan_speed: int = 0,
         master_pump_state: bool = False,
         master_lcd_state: bool = True,
         master_light_state: bool = True,
+        master_rs485: dict = None,
+        active_source: str = "",
     ):
         now_ms = int(time.time() * 1000)
+        master_rs485_json = self._serialize_rs485(master_rs485)
         with self._lock, self._connect() as conn:
             conn.execute(
                 """
                 INSERT OR REPLACE INTO system_status (
                     id, gateway_alive_ms, serial_connected, serial_ready,
                     serial_port, mqtt_connected, coreiot_broker, coreiot_mode, require_hardware,
-                    master_caps, master_soil, master_fan_state, master_fan_speed,
-                    master_pump_state, master_lcd_state, master_light_state
-                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    master_caps, master_soil, master_lux, master_co2, master_fan_state, master_fan_speed,
+                    master_pump_state, master_lcd_state, master_light_state,
+                    master_rs485_json, active_source
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     now_ms,
@@ -627,11 +819,15 @@ class GreenhouseStore:
                     int(bool(require_hardware)),
                     int(master_caps),
                     float(master_soil),
+                    float(master_lux),
+                    float(master_co2),
                     int(bool(master_fan_state)),
                     int(master_fan_speed),
                     int(bool(master_pump_state)),
                     int(bool(master_lcd_state)),
                     int(bool(master_light_state)),
+                    master_rs485_json,
+                    active_source or "",
                 ),
             )
 
@@ -652,11 +848,15 @@ class GreenhouseStore:
                     "require_hardware": True,
                     "master_caps": 0,
                     "master_soil": 0.0,
+                    "master_lux": 0.0,
+                    "master_co2": 0.0,
                     "master_fan_state": False,
                     "master_fan_speed": 0,
                     "master_pump_state": False,
                     "master_lcd_state": True,
                     "master_light_state": True,
+                    "master_rs485": None,
+                    "active_source": "",
                 }
             d = dict(row)
             age_ms = max(0, now_ms - int(d["gateway_alive_ms"]))
@@ -673,11 +873,15 @@ class GreenhouseStore:
                 "require_hardware": bool(d["require_hardware"]),
                 "master_caps": int(d.get("master_caps", 0)),
                 "master_soil": float(d.get("master_soil", 0.0)),
+                "master_lux": float(d.get("master_lux", 0.0)),
+                "master_co2": float(d.get("master_co2", 0.0)),
                 "master_fan_state": bool(d.get("master_fan_state", 0)),
                 "master_fan_speed": int(d.get("master_fan_speed", 0)),
                 "master_pump_state": bool(d.get("master_pump_state", 0)),
                 "master_lcd_state": bool(d.get("master_lcd_state", 1)),
                 "master_light_state": bool(d.get("master_light_state", 1)),
+                "master_rs485": self._parse_rs485(d.get("master_rs485_json")),
+                "active_source": d.get("active_source", "") or "",
             }
 
     # ---------------- Irrigation Rules & Logs ----------------
@@ -767,6 +971,80 @@ class GreenhouseStore:
             conn.execute(
                 "INSERT OR REPLACE INTO system_preferences (pref_key, pref_value) VALUES (?, ?)",
                 (key, str(value)),
+            )
+
+    # ---------------- Multi-Zone Management ----------------
+    def get_zones(self):
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT * FROM zones ORDER BY CASE WHEN zone_id='ZONE_A' THEN 0 ELSE 1 END, zone_id ASC").fetchall()
+            return [dict(r) for r in rows]
+
+    def get_zone(self, zone_id: str):
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM zones WHERE zone_id = ?", (zone_id,)).fetchone()
+            return dict(row) if row else None
+
+    def upsert_zone(
+        self,
+        *,
+        zone_id: str,
+        name: str,
+        crop_profile: str = "General Greenhouse",
+        temp_high: float = 33.0,
+        temp_low: float = 18.0,
+        humi_high: float = 88.0,
+        humi_low: float = 45.0,
+        vpd_high: float = 1.80,
+        vpd_low: float = 0.45,
+        fusion_mode: str = "auto",
+    ):
+        zid = str(zone_id).strip().upper().replace(" ", "_") or "ZONE_A"
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO zones (
+                    zone_id, name, crop_profile, temp_high, temp_low,
+                    humi_high, humi_low, vpd_high, vpd_low, fusion_mode
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    zid,
+                    str(name).strip() or zid,
+                    str(crop_profile),
+                    float(temp_high),
+                    float(temp_low),
+                    float(humi_high),
+                    float(humi_low),
+                    float(vpd_high),
+                    float(vpd_low),
+                    str(fusion_mode or "auto"),
+                ),
+            )
+            return zid
+
+    def delete_zone(self, zone_id: str) -> bool:
+        if zone_id == "ZONE_A":
+            return False
+        with self._lock, self._connect() as conn:
+            conn.execute("UPDATE node_zone_map SET zone_id = 'ZONE_A' WHERE zone_id = ?", (zone_id,))
+            conn.execute("DELETE FROM zones WHERE zone_id = ?", (zone_id,))
+            return True
+
+    def get_node_zone_map(self) -> dict:
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT node_id, zone_id FROM node_zone_map").fetchall()
+            return {r["node_id"]: r["zone_id"] for r in rows}
+
+    def get_node_zone(self, node_id: str) -> str:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT zone_id FROM node_zone_map WHERE node_id = ?", (node_id,)).fetchone()
+            return row["zone_id"] if row else "ZONE_A"
+
+    def set_node_zone(self, node_id: str, zone_id: str):
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO node_zone_map (node_id, zone_id) VALUES (?, ?)",
+                (str(node_id).strip(), str(zone_id).strip() or "ZONE_A"),
             )
 
     # ---------------- Analytics Helpers ----------------

@@ -2,7 +2,9 @@
 #include <Wire.h>
 #include "DHT20.h"
 #include "LiquidCrystal_I2C.h"
+#include "ExtI2CSensors.h"
 #include "espnow_protocol.h"
+#include "espnow_slave.h"
 #include "slave_config.h"
 
 static SlaveHardwareState hw_state = {
@@ -10,6 +12,8 @@ static SlaveHardwareState hw_state = {
     0.0f,   // temp
     0.0f,   // humi
     0.0f,   // soil
+    0.0f,   // lux
+    0.0f,   // co2
     false,  // fan_state
     0,      // fan_speed
     false,  // pump_state
@@ -25,6 +29,7 @@ static bool dht20_initialized = false;
 static LiquidCrystal_I2C *lcd_ptr = nullptr;
 static uint8_t detected_lcd_addr = 0;
 static RS485Sensor slave_rs485;
+static ExtI2CSensors slave_ext_i2c;
 
 static void set_relay(uint8_t pin, bool turn_on) {
 #if RELAY_ACTIVE_LOW
@@ -132,13 +137,14 @@ void hardware_init() {
 
     hardware_scan_and_read();
     hardware_update_lcd();
-    Serial.printf("[Auto-Detect] Initial Caps=0x%02X (DHT20=%d LCD=%d Fan=%d Pump=%d Soil=%d)\n",
+    Serial.printf("[Auto-Detect] Initial Caps=0x%02X (DHT20=%d LCD=%d Fan=%d Pump=%d Soil=%d RS485=%d)\n",
                   hw_state.detected_caps,
                   (hw_state.detected_caps & CAP_DHT20) ? 1 : 0,
                   (hw_state.detected_caps & CAP_LCD) ? 1 : 0,
                   (hw_state.detected_caps & CAP_FAN) ? 1 : 0,
                   (hw_state.detected_caps & CAP_PUMP) ? 1 : 0,
-                  (hw_state.detected_caps & CAP_SOIL) ? 1 : 0);
+                  (hw_state.detected_caps & CAP_SOIL) ? 1 : 0,
+                  (hw_state.detected_caps & CAP_RS485) ? 1 : 0);
 }
 
 void hardware_scan_and_read() {
@@ -148,7 +154,7 @@ void hardware_scan_and_read() {
     if (probe_i2c_addr(DHT20_I2C_ADDR)) {
         caps |= CAP_DHT20;
         if (!dht20_initialized) {
-            dht20.begin();
+            dht20.begin(PIN_I2C_SDA, PIN_I2C_SCL);
             dht20_initialized = true;
             delay(50);
         }
@@ -234,6 +240,22 @@ void hardware_scan_and_read() {
         caps |= CAP_RS485;
     }
 
+    // 6. Quét cảm biến I2C mở rộng (BH1750 Lux, SCD4x CO2)
+    slave_ext_i2c.poll(Wire);
+    const ExtI2CData &ext = slave_ext_i2c.getData();
+    if (ext.has_light) {
+        caps |= CAP_LIGHT;
+        hw_state.lux = ext.lux;
+    } else {
+        hw_state.lux = 0.0f;
+    }
+    if (ext.has_co2) {
+        caps |= CAP_CO2;
+        hw_state.co2 = ext.co2_ppm;
+    } else {
+        hw_state.co2 = 0.0f;
+    }
+
     hw_state.detected_caps = caps;
 }
 
@@ -248,10 +270,13 @@ void hardware_update_lcd() {
 
     char row0[17];
     char row1[17];
+    const RS485Data &rs = slave_rs485.getData();
     if (hw_state.detected_caps & CAP_DHT20) {
         snprintf(row0, sizeof(row0), "T:%.1fC H:%.1f%%   ", hw_state.temp, hw_state.humi);
+    } else if (rs.detected && rs.type == RS485_AIR_TH) {
+        snprintf(row0, sizeof(row0), "T:%.1fC H:%.1f%%   ", rs.temp, rs.moist);
     } else {
-        snprintf(row0, sizeof(row0), "SLAVE:%-10s", SLAVE_DEVICE_ID);
+        snprintf(row0, sizeof(row0), "%-16s", espnow_slave_get_device_id());
     }
 
     if (hw_state.detected_caps & CAP_SOIL) {
@@ -275,6 +300,35 @@ void hardware_apply_actuators(uint8_t fan_speed_pct, bool pump_on, bool lcd_on) 
     set_relay(active_pump_pin, hw_state.pump_state);
     if (active_pump_pin_2 > 0) {
         set_relay(active_pump_pin_2, hw_state.pump_state);
+    }
+}
+
+void hardware_apply_entity(uint8_t entity_type, uint8_t channel, float value) {
+    switch (entity_type) {
+        case ENT_FAN:
+            if (channel == 0) {
+                set_fan_pwm((uint8_t)constrain((int)value, 0, 100));
+            }
+            break;
+        case ENT_PUMP:
+        case ENT_VALVE:
+            if (channel == 0) {
+                hw_state.pump_state = (value > 0.5f);
+                set_relay(active_pump_pin, hw_state.pump_state);
+                if (active_pump_pin_2 > 0) {
+                    set_relay(active_pump_pin_2, hw_state.pump_state);
+                }
+            } else if (channel == 1 && active_pump_pin_2 > 0) {
+                set_relay(active_pump_pin_2, value > 0.5f);
+            }
+            break;
+        case ENT_LCD:
+            if (channel == 0) {
+                hw_state.lcd_state = (value > 0.5f);
+            }
+            break;
+        default:
+            break;
     }
 }
 

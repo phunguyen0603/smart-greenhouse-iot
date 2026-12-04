@@ -9,6 +9,7 @@
 void serial_uplink_task(void *pvParameters) {
     while (1) {
         float t = glob_temperature, h = glob_humidity, dt = glob_delta_temp, dh = glob_delta_humi, vpd = glob_vpd, soil = glob_soil_moisture;
+        float lux = glob_lux, co2 = glob_co2;
         int ai_st = glob_ai_state;
         float ai_cf = glob_ai_confidence;
         uint32_t inf_us = glob_inference_time_us;
@@ -19,6 +20,7 @@ void serial_uplink_task(void *pvParameters) {
 
         if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             t = glob_temperature; h = glob_humidity; dt = glob_delta_temp; dh = glob_delta_humi; vpd = glob_vpd; soil = glob_soil_moisture;
+            lux = glob_lux; co2 = glob_co2;
             ai_st = glob_ai_state; ai_cf = glob_ai_confidence; inf_us = glob_inference_time_us;
             m_caps = glob_master_caps; fan_spd = glob_fan_speed;
             fan = glob_fan_state; pump = glob_pump_state; lcd_on = glob_lcd_state; light = glob_light_state;
@@ -36,6 +38,25 @@ void serial_uplink_task(void *pvParameters) {
                      glob_slaves[i].mac[0], glob_slaves[i].mac[1], glob_slaves[i].mac[2],
                      glob_slaves[i].mac[3], glob_slaves[i].mac[4], glob_slaves[i].mac[5]);
             bool online = (glob_slaves[i].last_seen_ms > 0 && (now_ms - glob_slaves[i].last_seen_ms) <= 30000);
+            bool slave_rs485_ok = ((glob_slaves[i].caps_mask & CAP_RS485) != 0) && (glob_slaves[i].rs485_type > 0);
+            String slave_rs485_json = slave_rs485_ok
+                ? (",\"rs485\":{\"detected\":true,\"type\":" + String((int)glob_slaves[i].rs485_type)
+                   + ",\"name\":\"" + String(RS485Sensor::getTypeName((RS485SensorType)glob_slaves[i].rs485_type)) + "\""
+                   + ",\"temp\":" + String(glob_slaves[i].rs485_temp, 1)
+                   + ",\"moist\":" + String(glob_slaves[i].rs485_moist, 1)
+                   + ",\"ec\":" + String(glob_slaves[i].rs485_ec, 0)
+                   + ",\"ph\":" + String(glob_slaves[i].rs485_ph, 1)
+                   + ",\"n\":" + String(glob_slaves[i].rs485_n)
+                   + ",\"p\":" + String(glob_slaves[i].rs485_p)
+                   + ",\"k\":" + String(glob_slaves[i].rs485_k) + "}")
+                : "";
+            String slave_ext_json = "";
+            if ((glob_slaves[i].caps_mask & CAP_LIGHT) != 0) {
+                slave_ext_json += ",\"lux\":" + String(glob_slaves[i].lux, 1);
+            }
+            if ((glob_slaves[i].caps_mask & CAP_CO2) != 0) {
+                slave_ext_json += ",\"co2\":" + String(glob_slaves[i].co2, 0);
+            }
             slaves_json += "{\"id\":\"" + String(glob_slaves[i].device_id) + "\","
                            "\"mac\":\"" + String(mac_str) + "\","
                            "\"online\":" + String(online ? "true" : "false") + ","
@@ -46,15 +67,22 @@ void serial_uplink_task(void *pvParameters) {
                            "\"fan\":" + String(glob_slaves[i].fan_status ? "true" : "false") + ","
                            "\"fan_speed\":" + String(glob_slaves[i].fan_speed) + ","
                            "\"pump\":" + String(glob_slaves[i].pump_status ? "true" : "false") + ","
-                           "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + "}";
+                           "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + slave_ext_json + slave_rs485_json + "}";
         }
         slaves_json += "]";
 
         String rs485_json = rs.detected
-            ? (",\"rs485\":{\"type\":" + String((int)rs.type) + ",\"name\":\"" + String(RS485Sensor::getTypeName(rs.type)) + "\",\"temp\":" + String(rs.temp, 1) + ",\"moist\":" + String(rs.moist, 1) + ",\"ec\":" + String(rs.ec, 0) + ",\"ph\":" + String(rs.ph, 1) + ",\"n\":" + String(rs.n) + ",\"p\":" + String(rs.p) + ",\"k\":" + String(rs.k) + "}")
+            ? (",\"rs485\":{\"detected\":true,\"type\":" + String((int)rs.type) + ",\"name\":\"" + String(RS485Sensor::getTypeName(rs.type)) + "\",\"temp\":" + String(rs.temp, 1) + ",\"moist\":" + String(rs.moist, 1) + ",\"ec\":" + String(rs.ec, 0) + ",\"ph\":" + String(rs.ph, 1) + ",\"n\":" + String(rs.n) + ",\"p\":" + String(rs.p) + ",\"k\":" + String(rs.k) + "}")
             : "";
+        String master_ext_json = "";
+        if ((m_caps & CAP_LIGHT) != 0) {
+            master_ext_json += ",\"lux\":" + String(lux, 1);
+        }
+        if ((m_caps & CAP_CO2) != 0) {
+            master_ext_json += ",\"co2\":" + String(co2, 0);
+        }
 
-        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"soil\":%.1f,\"master_caps\":%u,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"fan_speed\":%u,\"pump\":%s,\"lcd\":%s,\"light\":%s,\"slaves\":%d,\"slaves_info\":%s%s}\n",
+        Serial.printf("{\"temp\":%.2f,\"humidity\":%.2f,\"delta_temp\":%.2f,\"delta_humi\":%.2f,\"vpd\":%.3f,\"soil\":%.1f,\"master_caps\":%u,\"ai_state\":%d,\"ai_state_str\":\"%s\",\"ai_conf\":%.2f,\"infer_us\":%lu,\"fan\":%s,\"fan_speed\":%u,\"pump\":%s,\"lcd\":%s,\"light\":%s,\"slaves\":%d,\"slaves_info\":%s%s%s}\n",
                       t, h, dt, dh, vpd, soil, m_caps,
                       ai_st, getStateString((ClimateHealthState)ai_st),
                       ai_cf, inf_us,
@@ -65,6 +93,7 @@ void serial_uplink_task(void *pvParameters) {
                       light ? "true" : "false",
                       glob_slave_count,
                       slaves_json.c_str(),
+                      master_ext_json.c_str(),
                       rs485_json.c_str());
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
@@ -100,25 +129,20 @@ void loop() {
         cmd.trim();
         if (cmd == "FAN_ON") {
             master_apply_fan_pwm(100);
-            espnow_send_command(glob_fan_state, glob_pump_state);
-            Serial.println("[CMD] Fan switched ON (100%)");
+            Serial.println("[CMD] Master Fan switched ON (100%)");
         } else if (cmd == "FAN_OFF") {
             master_apply_fan_pwm(0);
-            espnow_send_command(glob_fan_state, glob_pump_state);
-            Serial.println("[CMD] Fan switched OFF (0%)");
+            Serial.println("[CMD] Master Fan switched OFF (0%)");
         } else if (cmd.startsWith("FAN_PWM|")) {
             int spd = constrain(cmd.substring(8).toInt(), 0, 100);
             master_apply_fan_pwm((uint8_t)spd);
-            espnow_send_command(glob_fan_state, glob_pump_state);
-            Serial.printf("[CMD] Fan PWM set to %d%%\n", spd);
+            Serial.printf("[CMD] Master Fan PWM set to %d%%\n", spd);
         } else if (cmd == "PUMP_ON") {
             master_apply_pump(true);
-            espnow_send_command(glob_fan_state, glob_pump_state);
-            Serial.println("[CMD] Pump switched ON");
+            Serial.println("[CMD] Master Pump switched ON");
         } else if (cmd == "PUMP_OFF") {
             master_apply_pump(false);
-            espnow_send_command(glob_fan_state, glob_pump_state);
-            Serial.println("[CMD] Pump switched OFF");
+            Serial.println("[CMD] Master Pump switched OFF");
         } else if (cmd == "LCD_ON") {
             master_apply_lcd(true);
             Serial.println("[CMD] Master LCD switched ON");
@@ -131,6 +155,29 @@ void loop() {
         } else if (cmd == "LED_OFF") {
             master_apply_light(false);
             Serial.println("[CMD] Grow Light (D7 4-LED RGB) switched OFF");
+        } else if (cmd.startsWith("MESH_CMD|")) {
+            // Format: MESH_CMD|<fan|pump|all_off>|<val>
+            int p1 = cmd.indexOf('|');
+            int p2 = cmd.indexOf('|', p1 + 1);
+            if (p1 > 0 && p2 > p1) {
+                String target = cmd.substring(p1 + 1, p2);
+                int state_val = cmd.substring(p2 + 1).toInt();
+                espnow_send_mesh_command(target.c_str(), state_val);
+                Serial.printf("[CMD] Mesh Command %s -> %d\n", target.c_str(), state_val);
+            }
+        } else if (cmd.startsWith("ENT_CMD|")) {
+            // Format: ENT_CMD|<MAC>|<entity_type>|<channel>|<value>
+            int p1 = cmd.indexOf('|');
+            int p2 = cmd.indexOf('|', p1 + 1);
+            int p3 = cmd.indexOf('|', p2 + 1);
+            int p4 = cmd.indexOf('|', p3 + 1);
+            if (p1 > 0 && p2 > p1 && p3 > p2 && p4 > p3) {
+                String mac = cmd.substring(p1 + 1, p2);
+                uint8_t etype = (uint8_t)cmd.substring(p2 + 1, p3).toInt();
+                uint8_t ch = (uint8_t)cmd.substring(p3 + 1, p4).toInt();
+                float val = cmd.substring(p4 + 1).toFloat();
+                espnow_send_entity_cmd(mac.c_str(), etype, ch, val);
+            }
         } else if (cmd.startsWith("SLAVE_CMD|")) {
             // Format: SLAVE_CMD|<MAC>|<fan|pump|lcd>|<0|1>
             int p1 = cmd.indexOf('|');

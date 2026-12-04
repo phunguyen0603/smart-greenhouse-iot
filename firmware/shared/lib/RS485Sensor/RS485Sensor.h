@@ -48,6 +48,8 @@ private:
     RS485Data _data;
 
     // Cấu hình đã khóa sau khi tự nhận diện thành công
+    int _activeRxPin;
+    int _activeTxPin;
     uint8_t _lockedFunc;
     uint16_t _lockedStartReg;
     uint16_t _lockedRegCount;
@@ -55,8 +57,8 @@ private:
     uint8_t _scanStep;
 
     static uint16_t calcCRC16(const uint8_t *buf, size_t len);
-    void setBaud(uint32_t baud);
-    bool modbusRead(uint8_t slaveId, uint8_t funcCode, uint16_t startReg, uint16_t count, uint16_t *outRegs, uint16_t timeoutMs = 150);
+    void setBaud(uint32_t baud, int rxPin, int txPin);
+    bool modbusRead(uint8_t slaveId, uint8_t funcCode, uint16_t startReg, uint16_t count, uint16_t *outRegs, uint16_t timeoutMs = 240);
     bool tryAutoDetect();
     bool readLocked();
     bool tryParseAsciiLine(const String &line);

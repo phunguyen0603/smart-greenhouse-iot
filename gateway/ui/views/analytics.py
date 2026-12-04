@@ -1,6 +1,6 @@
 ﻿"""
-Module 5: Analytics & Reports — Daily/Weekly/Monthly trends, Gateway Predictive AI (T09),
-device actuation analytics, Gemini Agronomist Assistant (N01), and data export.
+Module 5: Analytics & Reports — Trends, Gateway Predictive AI (T09),
+Visual Crop Profile Cards, and Gemini Agronomist Assistant (N01).
 """
 
 import os
@@ -12,9 +12,10 @@ GATEWAY_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__
 if GATEWAY_DIR not in sys.path:
     sys.path.append(GATEWAY_DIR)
 from llm_assistant import analyze_greenhouse_state  # noqa: E402
-from ..tokens import COLORS
+from ..tokens import get_theme, CROP_PROFILE_OPTIONS, CROP_TARGET_SPECS
+from ..assets import get_crop_illustration_svg, svg_icon
 from ..charts import render_forecast_chart, render_event_bar_chart
-from ..components import pill_html, enqueue_confirmed_command
+from ..components import pill_html, enqueue_confirmed_command, render_themed_table, html_clean
 
 
 def _aggregate_trends(df: pd.DataFrame, period: str) -> pd.DataFrame:
@@ -44,80 +45,55 @@ def _aggregate_trends(df: pd.DataFrame, period: str) -> pd.DataFrame:
     return agg
 
 
-def render_analytics(store, df, has_rows: bool, health: dict, sys_status: dict, events: list, crop_profile: str, demo_mode: bool):
-    has_data = df is not None and not df.empty and (health["is_live"] or demo_mode or has_rows)
+def render_analytics(
+    store,
+    df,
+    has_rows: bool,
+    health: dict,
+    sys_status: dict,
+    events: list,
+    crop_profile: str,
+    demo_mode: bool,
+    theme_mode: str = "light",
+):
+    t = get_theme(theme_mode)
+    if df is not None and not df.empty:
+        valid_df = df[df["temperature"] >= 5.0]
+        if not valid_df.empty:
+            df = valid_df.copy()
+    has_data = df is not None and not df.empty and float(df.iloc[-1]["temperature"]) >= 5.0 and (health["is_live"] or demo_mode or has_rows)
+    active_src = str(sys_status.get("active_source", "") or "Master-YoloUNO")
+    active_z_name = str(sys_status.get("active_zone_name", "") or "Zone A")
 
-    # ---------- Section 1: Gateway Predictive AI (T09) ----------
-    st.markdown('<div class="gh-eyebrow">Edge-to-Gateway AI (T09)</div><h3 style="margin-top:0;">60-Minute Climate Forecast & Trends</h3>', unsafe_allow_html=True)
+    st.markdown(
+        f'<div class="gh-eyebrow">Cloud Intelligence (N01) · {active_z_name} · Source: {active_src}</div>'
+        f'<h3 style="margin-top:0; display:flex; align-items:center; gap:0.45rem;">'
+        f'{svg_icon("sparkle", 20, t["accent"])} Gemini Agronomist Assistant — {crop_profile}</h3>',
+        unsafe_allow_html=True,
+    )
 
-    if has_data:
-        latest = df.iloc[-1]
-        p1, p2, p3, p4 = st.columns(4)
-        p1.metric("Projected Temp (+60m)", f"{float(latest.get('predicted_temp_60m', latest['temperature'])):.2f} °C")
-        p2.metric("Projected VPD (+60m)", f"{float(latest.get('predicted_vpd_60m', latest['vpd'])):.3f} kPa")
-        with p3:
-            shock = bool(latest.get("thermal_shock_risk", 0))
-            st.markdown(f'<div class="gh-card"><div class="gh-kpi-label">Thermal Shock Risk</div>{pill_html("critical", "Elevated") if shock else pill_html("optimal", "Nominal")}</div>', unsafe_allow_html=True)
-        with p4:
-            dew = bool(latest.get("dew_risk", 0))
-            st.markdown(f'<div class="gh-card"><div class="gh-kpi-label">Dew Condensation</div>{pill_html("warning", "Risk Detected") if dew else pill_html("optimal", "Safe")}</div>', unsafe_allow_html=True)
+    crop_cols = st.columns(len(CROP_PROFILE_OPTIONS))
+    for col, c_name in zip(crop_cols, CROP_PROFILE_OPTIONS):
+        is_sel = c_name == crop_profile
+        spec = CROP_TARGET_SPECS.get(c_name, {"short": c_name, "temp": "-", "humi": "-", "vpd": "-"})
+        crop_svg = get_crop_illustration_svg(c_name, selected=is_sel, theme_mode=theme_mode)
+        with col:
+            st.markdown(
+                html_clean(
+                    f"""
+                    <div class="gh-crop-card {'gh-crop-card-active' if is_sel else ''}">
+                        {crop_svg}
+                        <div style="min-width:0;">
+                            <div style="font-size:0.81rem; font-weight:800; color:{t['text_primary']};">{spec['short']}</div>
+                            <div style="font-size:0.71rem; color:{t['text_secondary']};">{spec['temp']} · {spec['humi']}</div>
+                            <div style="font-size:0.69rem; color:{t['accent']}; font-weight:700;">VPD {spec['vpd']}</div>
+                        </div>
+                    </div>
+                    """
+                ),
+                unsafe_allow_html=True,
+            )
 
-        with st.container(border=True):
-            fc = render_forecast_chart(df, height=265)
-            if fc:
-                st.altair_chart(fc, width='stretch')
-    else:
-        st.info("Predictive trends require telemetry samples in SQLite or Demo Preview Mode.")
-
-    st.divider()
-
-    # ---------- Section 2: Daily / Weekly / Monthly Analytics & Exports ----------
-    c_left, c_right = st.columns([1.3, 1.0])
-    with c_left:
-        with st.container(border=True):
-            st.markdown('<div class="gh-eyebrow">Aggregated Environmental Reports</div><h4 style="margin-top:0;">Historical Period Summary</h4>', unsafe_allow_html=True)
-            period = st.radio("Aggregation Window", ["Daily", "Weekly", "Monthly"], horizontal=True, key="an_period")
-            if has_data:
-                agg_df = _aggregate_trends(df, period)
-                st.dataframe(agg_df, width='stretch', hide_index=True)
-
-                exp1, exp2 = st.columns(2)
-                exp1.download_button(
-                    "Export Aggregated Summary (.CSV)",
-                    data=agg_df.to_csv(index=False).encode("utf-8-sig"),
-                    file_name=f"greenhouse_{period.lower()}_summary.csv",
-                    mime="text/csv",
-                    width='stretch',
-                )
-                raw_export = df.drop(columns=["id"], errors="ignore")
-                exp2.download_button(
-                    "Export Telemetry Series (.CSV)",
-                    data=raw_export.to_csv(index=False).encode("utf-8-sig"),
-                    file_name="greenhouse_telemetry_raw.csv",
-                    mime="text/csv",
-                    width='stretch',
-                )
-            else:
-                st.caption("No historical telemetry rows available for export.")
-
-    with c_right:
-        with st.container(border=True):
-            st.markdown('<div class="gh-eyebrow">Operational Breakdown</div><h4 style="margin-top:0;">Device & Alert Activity</h4>', unsafe_allow_html=True)
-            act_cnt = sum(1 for e in events if "RPC" in e.get("event_type", ""))
-            alert_cnt = sum(1 for e in events if e.get("severity") in ("WARNING", "CRITICAL"))
-            s1, s2 = st.columns(2)
-            s1.metric("Control Actuations", act_cnt)
-            s2.metric("Warnings & Criticals", alert_cnt)
-            bar = render_event_bar_chart(events, height=220)
-            if bar:
-                st.altair_chart(bar, width='stretch')
-            else:
-                st.caption("No event history recorded yet.")
-
-    st.divider()
-
-    # ---------- Section 3: Gemini Agronomist Assistant (N01) ----------
-    st.markdown(f'<div class="gh-eyebrow">Cloud Intelligence (N01)</div><h3 style="margin-top:0;">Gemini Agronomist Assistant — {crop_profile}</h3>', unsafe_allow_html=True)
     with st.container(border=True):
         c_key, c_stat = st.columns([2.4, 1])
         api_key_input = c_key.text_input(
@@ -186,3 +162,86 @@ def render_analytics(store, df, has_rows: bool, health: dict, sys_status: dict, 
                 if rec_pump and ac2.button("Queue Master Pump ON (Recommended)", key="an_rec_pump", disabled=demo_mode, width='stretch'):
                     if enqueue_confirmed_command(store, "Master", "setStatePUMP", True, sys_status, demo_mode):
                         st.toast("Master Pump ON queued — check Device Control ledger.")
+
+    st.divider()
+
+    st.markdown(f'<div class="gh-eyebrow">Edge-to-Gateway AI (T09) · {active_z_name} · Source: {active_src}</div><h3 style="margin-top:0;">60-Minute Climate Forecast &amp; Trends</h3>', unsafe_allow_html=True)
+
+    if has_data:
+        latest = df.iloc[-1]
+        p1, p2, p3, p4 = st.columns(4)
+        pred_t_val = float(latest.get("predicted_temp_60m", latest["temperature"]))
+        pred_v_val = float(latest.get("predicted_vpd_60m", latest["vpd"]))
+        with p1:
+            st.markdown(
+                html_clean(
+                    f'<div class="gh-kpi-bento"><div class="gh-kpi-label">Projected Temp (+60m)</div>'
+                    f'<div class="gh-kpi-val">{pred_t_val:.2f}<span class="gh-kpi-unit">&deg;C</span></div></div>'
+                ),
+                unsafe_allow_html=True,
+            )
+        with p2:
+            st.markdown(
+                html_clean(
+                    f'<div class="gh-kpi-bento"><div class="gh-kpi-label">Projected VPD (+60m)</div>'
+                    f'<div class="gh-kpi-val">{pred_v_val:.3f}<span class="gh-kpi-unit">kPa</span></div></div>'
+                ),
+                unsafe_allow_html=True,
+            )
+        with p3:
+            shock = bool(latest.get("thermal_shock_risk", 0))
+            st.markdown(f'<div class="gh-kpi-bento"><div class="gh-kpi-label">Thermal Shock Risk</div>{pill_html("critical", "Elevated") if shock else pill_html("optimal", "Nominal")}</div>', unsafe_allow_html=True)
+        with p4:
+            dew = bool(latest.get("dew_risk", 0))
+            st.markdown(f'<div class="gh-kpi-bento"><div class="gh-kpi-label">Dew Condensation</div>{pill_html("warning", "Risk Detected") if dew else pill_html("optimal", "Safe")}</div>', unsafe_allow_html=True)
+
+        with st.container(border=True):
+            fc = render_forecast_chart(df, height=265, theme_mode=theme_mode)
+            if fc:
+                st.altair_chart(fc, width='stretch')
+    else:
+        st.info("Predictive trends require telemetry samples in SQLite or Demo Preview Mode.")
+
+    st.divider()
+
+    c_left, c_right = st.columns([1.3, 1.0])
+    with c_left:
+        with st.container(border=True):
+            st.markdown('<div class="gh-eyebrow">Aggregated Environmental Reports</div><h4 style="margin-top:0;">Historical Period Summary</h4>', unsafe_allow_html=True)
+            period = st.radio("Aggregation Window", ["Daily", "Weekly", "Monthly"], horizontal=True, key="an_period")
+            if has_data:
+                agg_df = _aggregate_trends(df, period)
+                render_themed_table(agg_df, theme_mode=theme_mode)
+
+                exp1, exp2 = st.columns(2)
+                exp1.download_button(
+                    "Export Summary (.CSV)",
+                    data=agg_df.to_csv(index=False).encode("utf-8-sig"),
+                    file_name=f"greenhouse_{period.lower()}_summary.csv",
+                    mime="text/csv",
+                    width='stretch',
+                )
+                raw_export = df.drop(columns=["id"], errors="ignore")
+                exp2.download_button(
+                    "Export Raw Data (.CSV)",
+                    data=raw_export.to_csv(index=False).encode("utf-8-sig"),
+                    file_name="greenhouse_telemetry_raw.csv",
+                    mime="text/csv",
+                    width='stretch',
+                )
+            else:
+                st.caption("No historical telemetry rows available for export.")
+
+    with c_right:
+        with st.container(border=True):
+            st.markdown('<div class="gh-eyebrow">Operational Breakdown</div><h4 style="margin-top:0;">Device &amp; Alert Activity</h4>', unsafe_allow_html=True)
+            act_cnt = sum(1 for e in events if "RPC" in e.get("event_type", ""))
+            alert_cnt = sum(1 for e in events if e.get("severity") in ("WARNING", "CRITICAL"))
+            s1, s2 = st.columns(2)
+            s1.metric("Actuations", act_cnt)
+            s2.metric("Alert Events", alert_cnt)
+            bar = render_event_bar_chart(events, height=220, theme_mode=theme_mode)
+            if bar:
+                st.altair_chart(bar, width='stretch')
+            else:
+                st.caption("No event history recorded yet.")

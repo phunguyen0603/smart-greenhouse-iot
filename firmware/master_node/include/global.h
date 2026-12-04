@@ -8,6 +8,7 @@
 #include "espnow_protocol.h"
 #include "greenhouse_profile.h"
 #include "RS485Sensor.h"
+#include "ExtI2CSensors.h"
 
 // Pin definitions on YoloUNO (ESP32-S3)
 #define LED_PIN         48
@@ -34,6 +35,8 @@ extern float glob_delta_temp;
 extern float glob_delta_humi;
 extern float glob_vpd;
 extern float glob_soil_moisture;
+extern float glob_lux;
+extern float glob_co2;
 extern uint8_t glob_master_caps;
 
 // TinyML inference results

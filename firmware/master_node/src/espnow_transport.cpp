@@ -1,5 +1,6 @@
 #include "espnow_transport.h"
 #include <esp_now.h>
+#include <esp_system.h>
 #include <WiFi.h>
 #include <Preferences.h>
 #include "global.h"
@@ -20,6 +21,29 @@ int glob_pending_count = 0;
 bool glob_pairing_mode = false;
 uint32_t glob_pairing_end_ms = 0;
 
+static bool has_nonzero_lmk(const uint8_t *lmk) {
+    for (int i = 0; i < 16; i++) {
+        if (lmk[i] != 0) return true;
+    }
+    return false;
+}
+
+static void upsert_peer(const uint8_t *mac, const uint8_t *lmk, bool encrypt) {
+    if (esp_now_is_peer_exist(mac)) {
+        esp_now_del_peer(mac);
+    }
+    esp_now_peer_info_t peer_info = {};
+    memcpy(peer_info.peer_addr, mac, 6);
+    peer_info.channel = 0;
+    if (encrypt && lmk != nullptr && has_nonzero_lmk(lmk)) {
+        peer_info.encrypt = true;
+        memcpy(peer_info.lmk, lmk, 16);
+    } else {
+        peer_info.encrypt = false;
+    }
+    esp_now_add_peer(&peer_info);
+}
+
 void save_slaves_to_nvs() {
     pref.begin("master_cfg", false);
     pref.putInt("num_slaves", glob_slave_count);
@@ -31,6 +55,8 @@ void save_slaves_to_nvs() {
         pref.putString(key, glob_slaves[i].device_id);
         snprintf(key, sizeof(key), "role_%d", i);
         pref.putString(key, glob_slaves[i].role);
+        snprintf(key, sizeof(key), "lmk_%d", i);
+        pref.putBytes(key, glob_slaves[i].lmk, 16);
     }
     pref.end();
     Serial.printf("[NVS] Đã lưu %d Node con đã kết nạp vào bộ nhớ Flash.\n", glob_slave_count);
@@ -52,13 +78,19 @@ void load_slaves_from_nvs() {
         snprintf(key, sizeof(key), "role_%d", i);
         String role = pref.getString(key, "Actuator");
         strncpy(glob_slaves[i].role, role.c_str(), sizeof(glob_slaves[i].role));
+        snprintf(key, sizeof(key), "lmk_%d", i);
+        memset(glob_slaves[i].lmk, 0, 16);
+        pref.getBytes(key, glob_slaves[i].lmk, 16);
 
         glob_slaves[i].is_paired = true;
+        glob_slaves[i].paired_at_ms = 0;
         glob_slaves[i].last_seen_ms = 0;
         glob_slaves[i].caps_mask = 0;
         glob_slaves[i].temp = 0.0f;
         glob_slaves[i].humi = 0.0f;
         glob_slaves[i].sensor_val = 0.0f;
+        glob_slaves[i].lux = 0.0f;
+        glob_slaves[i].co2 = 0.0f;
         glob_slaves[i].rs485_type = 0;
         glob_slaves[i].rs485_temp = 0.0f;
         glob_slaves[i].rs485_moist = 0.0f;
@@ -72,18 +104,13 @@ void load_slaves_from_nvs() {
         glob_slaves[i].pump_status = false;
         glob_slaves[i].lcd_status = true;
 
-        // Đăng ký peer với ESP-NOW
-        if (!esp_now_is_peer_exist(glob_slaves[i].mac)) {
-            esp_now_peer_info_t peer_info = {};
-            memcpy(peer_info.peer_addr, glob_slaves[i].mac, 6);
-            peer_info.channel = 0;
-            peer_info.encrypt = false;
-            esp_now_add_peer(&peer_info);
-        }
-        Serial.printf("[NVS] Đã tải Node con đã kết nạp: %s [%02X:%02X:%02X:%02X:%02X:%02X]\n",
+        bool enc = has_nonzero_lmk(glob_slaves[i].lmk);
+        upsert_peer(glob_slaves[i].mac, glob_slaves[i].lmk, enc);
+        Serial.printf("[NVS] Đã tải Node con đã kết nạp: %s [%02X:%02X:%02X:%02X:%02X:%02X] (%s)\n",
                       glob_slaves[i].device_id,
                       glob_slaves[i].mac[0], glob_slaves[i].mac[1], glob_slaves[i].mac[2],
-                      glob_slaves[i].mac[3], glob_slaves[i].mac[4], glob_slaves[i].mac[5]);
+                      glob_slaves[i].mac[3], glob_slaves[i].mac[4], glob_slaves[i].mac[5],
+                      enc ? "AES-128" : "Plain");
     }
     pref.end();
 }
@@ -125,6 +152,55 @@ static void on_data_sent(const uint8_t *mac_addr, esp_now_send_status_t status) 
 }
 
 static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int len) {
+    char mac_str[18];
+    print_mac(mac, mac_str, sizeof(mac_str));
+
+    // A. Gói tin V2 TLV mở rộng (đa kênh / nhiều thực thể <= 250 byte)
+    const int tlv_hdr_sz = (int)offsetof(struct_greenhouse_tlv_msg, items);
+    if (len >= tlv_hdr_sz && len <= (int)sizeof(struct_greenhouse_tlv_msg) && incoming_data[0] == MSG_TELEMETRY_V2) {
+        struct_greenhouse_tlv_msg tlv = {};
+        memcpy(&tlv, incoming_data, len);
+        if (strncmp(tlv.network_id, DEFAULT_NETWORK_ID, sizeof(tlv.network_id)) != 0) return;
+        int idx = find_slave_index(mac);
+        if (idx < 0) return;
+        uint8_t cnt = tlv.entity_count;
+        if (cnt > MAX_TLV_ENTITIES || len < tlv_hdr_sz + (int)(cnt * sizeof(struct_entity_item))) return;
+
+        glob_slaves[idx].last_seen_ms = millis();
+        glob_slaves[idx].caps_mask = tlv.caps_mask;
+        for (uint8_t e = 0; e < cnt; e++) {
+            const struct_entity_item &it = tlv.items[e];
+            switch (it.entity_type) {
+                case ENT_TEMP:        glob_slaves[idx].temp = it.value; break;
+                case ENT_HUMI:        glob_slaves[idx].humi = it.value; break;
+                case ENT_SOIL:        glob_slaves[idx].sensor_val = it.value; break;
+                case ENT_LUX:         glob_slaves[idx].lux = it.value; break;
+                case ENT_CO2:         glob_slaves[idx].co2 = it.value; break;
+                case ENT_RS485_TEMP:  glob_slaves[idx].rs485_temp = it.value; break;
+                case ENT_RS485_MOIST: glob_slaves[idx].rs485_moist = it.value; break;
+                case ENT_RS485_EC:    glob_slaves[idx].rs485_ec = it.value; break;
+                case ENT_RS485_PH:    glob_slaves[idx].rs485_ph = it.value; break;
+                case ENT_RS485_N:     glob_slaves[idx].rs485_n = (uint16_t)it.value; break;
+                case ENT_RS485_P:     glob_slaves[idx].rs485_p = (uint16_t)it.value; break;
+                case ENT_RS485_K:     glob_slaves[idx].rs485_k = (uint16_t)it.value; break;
+                case ENT_FAN:
+                    if (it.channel == 0) {
+                        glob_slaves[idx].fan_speed = (uint8_t)constrain((int)it.value, 0, 100);
+                        glob_slaves[idx].fan_status = (glob_slaves[idx].fan_speed > 0);
+                    }
+                    break;
+                case ENT_PUMP:
+                    if (it.channel == 0) glob_slaves[idx].pump_status = (it.value > 0.5f);
+                    break;
+                case ENT_LCD:
+                    if (it.channel == 0) glob_slaves[idx].lcd_status = (it.value > 0.5f);
+                    break;
+                default: break;
+            }
+        }
+        return;
+    }
+
     if (len != sizeof(struct_greenhouse_msg)) {
         return;
     }
@@ -132,15 +208,16 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
     struct_greenhouse_msg msg;
     memcpy(&msg, incoming_data, sizeof(msg));
 
-    char mac_str[18];
-    print_mac(mac, mac_str, sizeof(mac_str));
-
     // 1. Xử lý yêu cầu xin ghép đôi (PAIR_REQ) từ Node con
     if (msg.msg_type == MSG_PAIR_REQ) {
-        // Kiểm tra xem node này đã từng được duyệt (paired) chưa
         int existing_idx = find_slave_index(mac);
         if (existing_idx >= 0 && glob_slaves[existing_idx].is_paired) {
-            // Đã được duyệt từ trước -> gửi lại PAIR_ACK ngay
+            bool allow_plain_handshake = glob_pairing_mode ||
+                                         !has_nonzero_lmk(glob_slaves[existing_idx].lmk) ||
+                                         (millis() - glob_slaves[existing_idx].paired_at_ms <= 20000);
+            if (!allow_plain_handshake) {
+                return;
+            }
             struct_greenhouse_msg ack_msg = {};
             ack_msg.msg_type = MSG_PAIR_ACK;
             strncpy(ack_msg.network_id, DEFAULT_NETWORK_ID, sizeof(ack_msg.network_id));
@@ -150,9 +227,14 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             ack_msg.fan_speed = glob_slaves[existing_idx].fan_speed;
             ack_msg.pump = glob_slaves[existing_idx].pump_status;
             ack_msg.lcd = glob_slaves[existing_idx].lcd_status;
+            memcpy(ack_msg.lmk, glob_slaves[existing_idx].lmk, 16);
             ack_msg.timestamp = millis();
 
+            // Gửi PAIR_ACK không mã hóa để Slave chưa lưu LMK kịp nhận, sau đó bật lại AES-128
+            upsert_peer(mac, glob_slaves[existing_idx].lmk, false);
             esp_err_t res = esp_now_send(mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
+            delay(15);
+            upsert_peer(mac, glob_slaves[existing_idx].lmk, has_nonzero_lmk(glob_slaves[existing_idx].lmk));
             Serial.printf("[ESP-NOW] Node đã kết nạp xin ghép đôi lại: %s [%s] -> gửi PAIR_ACK (res=%d)\n",
                           msg.device_id, mac_str, (int)res);
             return;
@@ -182,7 +264,9 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             glob_slaves[idx].caps_mask = msg.caps_mask;
             glob_slaves[idx].temp = msg.temp;
             glob_slaves[idx].humi = msg.humi;
-            glob_slaves[idx].sensor_val = msg.soil; // Độ ẩm đất riêng của node
+            glob_slaves[idx].sensor_val = msg.soil;
+            glob_slaves[idx].lux = msg.lux;
+            glob_slaves[idx].co2 = msg.co2;
             glob_slaves[idx].rs485_type = msg.rs485_type;
             glob_slaves[idx].rs485_temp = msg.rs485_temp;
             glob_slaves[idx].rs485_moist = msg.rs485_moist;
@@ -232,47 +316,43 @@ bool espnow_accept_slave(const char *mac_str) {
     int pend_idx = find_pending_index(target_mac);
     if (pend_idx < 0) return false;
 
-    if (!esp_now_is_peer_exist(target_mac)) {
-        esp_now_peer_info_t peer_info = {};
-        memcpy(peer_info.peer_addr, target_mac, 6);
-        peer_info.channel = 0;
-        peer_info.encrypt = false;
-        esp_now_add_peer(&peer_info);
-    }
-
     int idx = find_slave_index(target_mac);
     if (idx < 0 && glob_slave_count < MAX_SLAVES) {
         idx = glob_slave_count++;
     }
+    if (idx < 0) return false;
 
-    if (idx >= 0) {
-        memcpy(glob_slaves[idx].mac, target_mac, 6);
-        strncpy(glob_slaves[idx].device_id, glob_pending_slaves[pend_idx].device_id, sizeof(glob_slaves[idx].device_id));
-        strncpy(glob_slaves[idx].role, "Actuator", sizeof(glob_slaves[idx].role));
-        glob_slaves[idx].caps_mask = 0;
-        glob_slaves[idx].temp = 0.0f;
-        glob_slaves[idx].humi = 0.0f;
-        glob_slaves[idx].rs485_type = 0;
-        glob_slaves[idx].rs485_temp = 0.0f;
-        glob_slaves[idx].rs485_moist = 0.0f;
-        glob_slaves[idx].rs485_ec = 0.0f;
-        glob_slaves[idx].rs485_ph = 0.0f;
-        glob_slaves[idx].rs485_n = 0;
-        glob_slaves[idx].rs485_p = 0;
-        glob_slaves[idx].rs485_k = 0;
-        glob_slaves[idx].fan_status = false;
-        glob_slaves[idx].fan_speed = 0;
-        glob_slaves[idx].pump_status = false;
-        glob_slaves[idx].lcd_status = true;
-        glob_slaves[idx].sensor_val = 0.0f;
-        glob_slaves[idx].last_seen_ms = millis();
-        glob_slaves[idx].is_paired = true;
-    }
+    uint8_t new_lmk[16] = {0};
+    esp_fill_random(new_lmk, sizeof(new_lmk));
 
-    // Lưu vĩnh viễn vào bộ nhớ Flash (NVS) của Master
+    memcpy(glob_slaves[idx].mac, target_mac, 6);
+    strncpy(glob_slaves[idx].device_id, glob_pending_slaves[pend_idx].device_id, sizeof(glob_slaves[idx].device_id));
+    strncpy(glob_slaves[idx].role, "Actuator", sizeof(glob_slaves[idx].role));
+    glob_slaves[idx].caps_mask = 0;
+    glob_slaves[idx].temp = 0.0f;
+    glob_slaves[idx].humi = 0.0f;
+    glob_slaves[idx].lux = 0.0f;
+    glob_slaves[idx].co2 = 0.0f;
+    glob_slaves[idx].rs485_type = 0;
+    glob_slaves[idx].rs485_temp = 0.0f;
+    glob_slaves[idx].rs485_moist = 0.0f;
+    glob_slaves[idx].rs485_ec = 0.0f;
+    glob_slaves[idx].rs485_ph = 0.0f;
+    glob_slaves[idx].rs485_n = 0;
+    glob_slaves[idx].rs485_p = 0;
+    glob_slaves[idx].rs485_k = 0;
+    glob_slaves[idx].fan_status = false;
+    glob_slaves[idx].fan_speed = 0;
+    glob_slaves[idx].pump_status = false;
+    glob_slaves[idx].lcd_status = true;
+    glob_slaves[idx].sensor_val = 0.0f;
+    memcpy(glob_slaves[idx].lmk, new_lmk, 16);
+    glob_slaves[idx].paired_at_ms = millis();
+    glob_slaves[idx].last_seen_ms = millis();
+    glob_slaves[idx].is_paired = true;
+
     save_slaves_to_nvs();
 
-    // Gửi gói tin PAIR_ACK xác nhận cho Node con
     struct_greenhouse_msg ack_msg = {};
     ack_msg.msg_type = MSG_PAIR_ACK;
     strncpy(ack_msg.network_id, DEFAULT_NETWORK_ID, sizeof(ack_msg.network_id));
@@ -281,11 +361,16 @@ bool espnow_accept_slave(const char *mac_str) {
     ack_msg.fan = false;
     ack_msg.pump = false;
     ack_msg.lcd = true;
+    memcpy(ack_msg.lmk, new_lmk, 16);
     ack_msg.timestamp = millis();
 
+    // Tạm dùng kênh trơn cho bản tin bắt tay trao LMK, sau đó khóa peer bằng AES-128
+    upsert_peer(target_mac, new_lmk, false);
     esp_now_send(target_mac, (uint8_t *)&ack_msg, sizeof(ack_msg));
+    delay(20);
+    upsert_peer(target_mac, new_lmk, true);
 
-    Serial.printf("[ESP-NOW] ĐÃ KẾT NẠP THÀNH CÔNG VÀ LƯU FLASH NODE: %s [%s]!\n",
+    Serial.printf("[ESP-NOW] ĐÃ KẾT NẠP & BẬT MÃ HÓA AES-128 NODE: %s [%s]!\n",
                   glob_pending_slaves[pend_idx].device_id, mac_str);
 
     for (int i = pend_idx; i < glob_pending_count - 1; i++) {
@@ -396,6 +481,7 @@ void setup_espnow() {
         return;
     }
 
+    esp_now_set_pmk((const uint8_t *)ESPNOW_NETWORK_PMK);
     esp_now_register_send_cb(on_data_sent);
     esp_now_register_recv_cb(on_data_recv);
 
@@ -407,11 +493,62 @@ void setup_espnow() {
     if (esp_now_add_peer(&peer_info) != ESP_OK) {
         Serial.println("[ESP-NOW] Failed to add broadcast peer!");
     } else {
-        Serial.printf("[ESP-NOW] Ready | MAC=%s | CH=%d\n", WiFi.macAddress().c_str(), WiFi.channel());
+        Serial.printf("[ESP-NOW] Ready | MAC=%s | CH=%d | PMK Enabled\n", WiFi.macAddress().c_str(), WiFi.channel());
     }
 
     // Tải các Node con đã kết nạp từ Flash (NVS)
     load_slaves_from_nvs();
+}
+
+bool espnow_send_entity_cmd(const char *mac_str, uint8_t entity_type, uint8_t channel, float value) {
+    uint8_t target_mac[6];
+    if (!parse_mac(mac_str, target_mac)) return false;
+    int idx = find_slave_index(target_mac);
+    if (idx < 0) return false;
+
+    struct_greenhouse_tlv_msg tlv = {};
+    tlv.msg_type = MSG_CMD_ENTITY;
+    tlv.version = 2;
+    tlv.caps_mask = glob_master_caps;
+    tlv.entity_count = 1;
+    strncpy(tlv.network_id, DEFAULT_NETWORK_ID, sizeof(tlv.network_id));
+    strncpy(tlv.device_id, MASTER_NODE_ID, sizeof(tlv.device_id));
+    strncpy(tlv.target_id, glob_slaves[idx].device_id, sizeof(tlv.target_id));
+    tlv.timestamp = millis();
+    tlv.items[0].entity_type = entity_type;
+    tlv.items[0].channel = channel;
+    tlv.items[0].flags = 1;
+    tlv.items[0].value = value;
+
+    size_t pkt_len = offsetof(struct_greenhouse_tlv_msg, items) + sizeof(struct_entity_item);
+    esp_now_send(target_mac, (const uint8_t *)&tlv, pkt_len);
+    return true;
+}
+
+bool espnow_rename_slave(const char *mac_str, const char *new_id) {
+    uint8_t target_mac[6];
+    if (!parse_mac(mac_str, target_mac) || !new_id || strlen(new_id) == 0) return false;
+    int idx = find_slave_index(target_mac);
+    if (idx < 0) return false;
+    strncpy(glob_slaves[idx].device_id, new_id, sizeof(glob_slaves[idx].device_id) - 1);
+    glob_slaves[idx].device_id[sizeof(glob_slaves[idx].device_id) - 1] = '\0';
+    save_slaves_to_nvs();
+    return true;
+}
+
+bool espnow_send_mesh_command(const char *target, int state_or_val) {
+    if (!target) return false;
+    for (int i = 0; i < glob_slave_count; i++) {
+        char mac_str[18];
+        print_mac(glob_slaves[i].mac, mac_str, sizeof(mac_str));
+        if (strcmp(target, "all_off") == 0) {
+            espnow_control_slave(mac_str, "fan", 0);
+            espnow_control_slave(mac_str, "pump", 0);
+        } else {
+            espnow_control_slave(mac_str, target, state_or_val);
+        }
+    }
+    return true;
 }
 
 void espnow_start_pairing(uint32_t duration_sec) {

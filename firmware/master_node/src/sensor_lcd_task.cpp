@@ -11,6 +11,7 @@ static LiquidCrystal_I2C *lcd_ptr = nullptr;
 static uint8_t detected_lcd_addr = 0;
 static Adafruit_NeoPixel pixel(LED_COUNT, NEO_PIN, NEO_GRB + NEO_KHZ800);
 static RS485Sensor master_rs485;
+static ExtI2CSensors master_ext_i2c;
 static Adafruit_NeoPixel grow_light(GROW_LIGHT_COUNT, GROW_LIGHT_PIN, NEO_GRB + NEO_KHZ800);
 
 static uint8_t active_fan_pin = PIN_FAN_DEFAULT;
@@ -215,6 +216,15 @@ void sensor_lcd_task(void *pvParameters) {
         }
 
         uint8_t caps = 0;
+        if (rs.detected) {
+            caps |= CAP_RS485;
+        }
+
+        // 0b. Poll extended I2C sensors (BH1750 Lux 0x23/0x5C, SCD4x CO2 0x62)
+        master_ext_i2c.poll(Wire);
+        const ExtI2CData &ext = master_ext_i2c.getData();
+        if (ext.has_light) caps |= CAP_LIGHT;
+        if (ext.has_co2) caps |= CAP_CO2;
 
         // 1. Detect & read DHT20 (0x38)
         bool has_dht = probe_i2c_addr(DHT20_I2C_ADDR);
@@ -323,19 +333,27 @@ void sensor_lcd_task(void *pvParameters) {
             }
         }
 
+        bool has_rs_air = rs.detected && (rs.type == RS485_AIR_TH) && rs.temp > -30.0f && rs.moist >= 5.0f;
+        bool has_air = (has_dht && cur_temp >= 5.0f) || has_rs_air;
+        float out_temp = (has_dht && cur_temp >= 5.0f) ? cur_temp : (has_rs_air ? rs.temp : 0.0f);
+        float out_humi = (has_dht && cur_temp >= 5.0f) ? cur_humi : (has_rs_air ? rs.moist : 0.0f);
+        float out_vpd  = has_air ? ((has_dht && cur_temp >= 5.0f) ? cur_vpd : calculate_vpd(out_temp, out_humi)) : 0.0f;
+
         // 5. Publish telemetry & capabilities safely under FreeRTOS Mutex
         if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             glob_master_caps = caps;
             glob_soil_moisture = cur_soil;
-            if (has_dht && cur_temp >= 5.0f) {
-                glob_delta_temp = cur_temp - prev_temp;
-                glob_delta_humi = cur_humi - prev_humi;
-                glob_temperature = cur_temp;
-                glob_humidity = cur_humi;
-                glob_vpd = cur_vpd;
-                prev_temp = cur_temp;
-                prev_humi = cur_humi;
-            } else if (!has_dht) {
+            glob_lux = ext.has_light ? ext.lux : 0.0f;
+            glob_co2 = ext.has_co2 ? ext.co2_ppm : 0.0f;
+            if (has_air) {
+                glob_delta_temp = out_temp - prev_temp;
+                glob_delta_humi = out_humi - prev_humi;
+                glob_temperature = out_temp;
+                glob_humidity = out_humi;
+                glob_vpd = out_vpd;
+                prev_temp = out_temp;
+                prev_humi = out_humi;
+            } else {
                 glob_temperature = 0.0f;
                 glob_humidity = 0.0f;
                 glob_vpd = 0.0f;
@@ -346,8 +364,8 @@ void sensor_lcd_task(void *pvParameters) {
         }
 
         // 6. Update NeoPixel Color based on TinyML classification
-        if (!has_dht) {
-            pixel.setPixelColor(0, pixel.Color(0, 20, 40)); // Idle cyan if no DHT20
+        if (!has_air) {
+            pixel.setPixelColor(0, pixel.Color(0, 20, 40)); // Idle cyan if no climate sensor
         } else if (cur_ai_state == STATE_OPTIMAL) {
             pixel.setPixelColor(0, pixel.Color(0, 50, 0));
         } else if (cur_ai_state == STATE_HEAT_STRESS_DRY) {
@@ -364,13 +382,13 @@ void sensor_lcd_task(void *pvParameters) {
 
             char row0[17];
             char row1[17];
-            if (has_dht && cur_temp >= 5.0f) {
-                snprintf(row0, sizeof(row0), "T:%.1fC  H:%.1f%%  ", cur_temp, cur_humi);
+            if (has_air) {
+                snprintf(row0, sizeof(row0), "T:%.1fC  H:%.1f%%  ", out_temp, out_humi);
                 const char *tag = (cur_ai_state == STATE_HEAT_STRESS_DRY) ? "DRY" : ((cur_ai_state == STATE_DISEASE_MOLD_RISK) ? "MLD" : "OPT");
                 if (caps & CAP_SOIL) {
-                    snprintf(row1, sizeof(row1), "S:%2.0f%% V:%.1f %s ", cur_soil, cur_vpd, tag);
+                    snprintf(row1, sizeof(row1), "S:%2.0f%% V:%.1f %s ", cur_soil, out_vpd, tag);
                 } else {
-                    snprintf(row1, sizeof(row1), "VPD:%.2f AI:%s  ", cur_vpd, tag);
+                    snprintf(row1, sizeof(row1), "VPD:%.2f AI:%s  ", out_vpd, tag);
                 }
             } else {
                 snprintf(row0, sizeof(row0), "MASTER Caps:0x%02X", caps);

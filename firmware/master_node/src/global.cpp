@@ -8,6 +8,8 @@ float glob_delta_temp = 0.0f;
 float glob_delta_humi = 0.0f;
 float glob_vpd = 0.0f;
 float glob_soil_moisture = 0.0f;
+float glob_lux = 0.0f;
+float glob_co2 = 0.0f;
 uint8_t glob_master_caps = 0;
 
 // TinyML inference results

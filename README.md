@@ -153,10 +153,11 @@ pio run -d ./firmware/slave_node -e yolo_uno -t upload
    ```bash
    python gateway/gateway_service.py
    ```
-3. Khởi chạy Giao diện Dashboard Streamlit:
+3. Khởi chạy Giao diện Web Dashboard (FastAPI, mặc định tại `http://localhost:8080`):
    ```bash
-   streamlit run gateway/dashboard_app.py
+   python gateway/web_app.py
    ```
+   *(Hoặc bản Streamlit cũ: `streamlit run gateway/dashboard_app.py`)*
 
 ### 4.6. Cấu hình CoreIOT (T11, T12, T13) & Đo đạc Chương 4
 1. Đăng nhập vào [app.coreiot.io](https://app.coreiot.io), thiết lập `Greenhouse_Profile`, `Smart Greenhouse RuleChain`, `Notification Center` và `Smart Greenhouse Monitor & Control` Dashboard.

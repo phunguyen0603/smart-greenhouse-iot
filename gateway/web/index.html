@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Greenhouse — Giám sát & Điều khiển Nhà kính</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=2" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-group">
+        <div class="brand-link">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/>
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/>
+            </svg>
+          </span>
+          <span>Smart Greenhouse</span>
+        </div>
+        <select id="nav-zone-select" class="zone-select-compact" aria-label="Chọn vùng trồng"></select>
+      </div>
+
+      <nav class="topnav" role="tablist" aria-label="Điều hướng chính">
+        <button type="button" class="nav-tab active" role="tab" aria-selected="true" data-tab="overview">Tổng quan &amp; Điều khiển</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="nodes">Node &amp; Cảm biến</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="analytics">Biểu đồ &amp; AI</button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="irrigation">
+          Tưới &amp; Cảnh báo
+          <span id="nav-alert-badge" class="nav-badge" hidden>0</span>
+        </button>
+        <button type="button" class="nav-tab" role="tab" aria-selected="false" data-tab="settings">Hệ thống</button>
+      </nav>
+
+      <div class="topbar-status">
+        <div class="status-dots">
+          <span class="status-chip"><span id="dot-gateway" class="dot"></span>Gateway</span>
+          <span class="status-chip"><span id="dot-usb" class="dot"></span>USB</span>
+          <span class="status-chip"><span id="dot-mqtt" class="dot"></span>CoreIOT</span>
+        </div>
+        <span id="demo-pill" class="pill pill-warn" hidden>DEMO</span>
+        <button type="button" id="btn-estop" class="btn btn-sm btn-danger-outline" title="Tắt khẩn cấp toàn bộ thiết bị chấp hành">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="6" width="12" height="12" rx="2"/>
+          </svg>
+          Dừng khẩn cấp
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    <div id="demo-banner" class="banner banner-warn" hidden>
+      <div class="banner-left">
+        <strong>Chế độ Demo (Mô phỏng):</strong>
+        <span>Đang hiển thị dữ liệu mẫu để kiểm thử giao diện. Mọi lệnh bật/tắt phần cứng thật đang bị khóa.</span>
+      </div>
+      <button type="button" id="btn-exit-demo" class="btn btn-sm">Tắt Demo</button>
+    </div>
+
+    <div id="conn-banner" class="banner banner-info" hidden>
+      <div class="banner-left">
+        <span class="dot dot-warn"></span>
+        <span id="conn-banner-text">Đang kiểm tra trạng thái kết nối...</span>
+      </div>
+    </div>
+
+    <!-- ================= TAB 1: TỔNG QUAN & ĐIỀU KHIỂN ================= -->
+    <section id="tab-overview" class="tab-panel" role="tabpanel">
+      <div class="context-bar">
+        <div class="context-meta">
+          <span id="ov-tinyml-pill" class="pill pill-muted">TinyML: Chưa có dữ liệu</span>
+          <span>Cây trồng: <strong id="ov-crop-name">—</strong></span>
+          <span>Nguồn đo: <strong id="ov-source-name">—</strong></span>
+          <span>Cập nhật: <strong id="ov-updated-at" class="mono">--:--:--</strong></span>
+        </div>
+        <div class="field-inline">
+          <span class="muted">Chế độ vận hành:</span>
+          <div class="segmented" role="group" aria-label="Chế độ điều khiển">
+            <button type="button" id="ctrl-mode-manual" class="seg-btn active" data-mode="MANUAL">THỦ CÔNG</button>
+            <button type="button" id="ctrl-mode-auto" class="seg-btn" data-mode="AUTO">TỰ ĐỘNG</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span>Nhiệt độ không khí</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z"/>
+            </svg>
+          </div>
+          <div class="kpi-value"><span id="kpi-temp">--</span><span class="kpi-unit">°C</span></div>
+          <div class="kpi-foot">
+            <span id="kpi-temp-delta" class="mono">Δ --</span>
+            <span id="kpi-temp-target">Mục tiêu: --</span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span>Độ ẩm tương đối</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0369A1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+            </svg>
+          </div>
+          <div class="kpi-value"><span id="kpi-humi">--</span><span class="kpi-unit">%RH</span></div>
+          <div class="kpi-foot">
+            <span id="kpi-humi-delta" class="mono">Δ --</span>
+            <span id="kpi-humi-target">Mục tiêu: --</span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span>Chỉ số VPD</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12h4l3-7 4 14 3-7h4"/>
+            </svg>
+          </div>
+          <div class="kpi-value"><span id="kpi-vpd">--</span><span class="kpi-unit">kPa</span></div>
+          <div class="kpi-foot">
+            <span id="kpi-vpd-state">—</span>
+            <span id="kpi-vpd-target">Mục tiêu: --</span>
+          </div>
+        </article>
+
+        <article class="kpi-card">
+          <div class="kpi-head">
+            <span>Độ ẩm đất</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#B45309" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 22h20"/><path d="M12 18V6"/><path d="M7 10l5-4 5 4"/>
+            </svg>
+          </div>
+          <div class="kpi-value"><span id="kpi-soil">--</span><span id="kpi-soil-unit" class="kpi-unit">%</span></div>
+          <div class="kpi-foot">
+            <span id="kpi-soil-source">Chưa gắn cảm biến</span>
+          </div>
+        </article>
+      </div>
+
+      <div id="ext-metrics-row" class="ext-strip" hidden></div>
+
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Điều khiển thiết bị trực tiếp</h2>
+          <p id="ov-ctrl-hint" class="section-subtitle">Master Node và các ESP-NOW Slave đang hoạt động. Lệnh chỉ chuyển sang "Đã xác nhận" khi thiết bị phản hồi.</p>
+        </div>
+      </div>
+
+      <div id="device-controls-grid" class="device-grid"></div>
+      <div id="mesh-broadcast-bar" class="mesh-bar" hidden></div>
+
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Nhật ký lệnh gần nhất</h2>
+        </div>
+        <span class="muted">Gói đệm MQTT offline: <strong id="ov-buffer-cnt" class="mono">0</strong> gói</span>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Node</th>
+              <th>Lệnh</th>
+              <th>Tham số</th>
+              <th>Trạng thái</th>
+              <th>Ghi chú</th>
+            </tr>
+          </thead>
+          <tbody id="ov-command-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= TAB 2: NODE & CẢM BIẾN ================= -->
+    <section id="tab-nodes" class="tab-panel" role="tabpanel" hidden>
+      <div class="toolbar">
+        <div>
+          <h2 class="section-title">Danh sách Node &amp; Hợp nhất cảm biến</h2>
+          <p class="section-subtitle">Theo dõi trạng thái ESP-NOW, gán vùng trồng và chọn nguồn cảm biến cho vùng đang xem.</p>
+        </div>
+        <div class="toolbar-group">
+          <div class="field">
+            <label for="fusion-select">Nguồn cảm biến (Sensor Fusion)</label>
+            <select id="fusion-select" class="select"></select>
+          </div>
+          <div class="field">
+            <label for="rs485-role-select">Cảm biến RS485 2 thanh ghi</label>
+            <select id="rs485-role-select" class="select">
+              <option value="auto">Tự động nhận diện</option>
+              <option value="air">Không khí (Nhiệt/Ẩm)</option>
+              <option value="soil">Đất (Nhiệt/Ẩm đất)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Node</th>
+              <th>Vai trò</th>
+              <th>Địa chỉ MAC</th>
+              <th>Vùng trồng</th>
+              <th>Trạng thái</th>
+              <th>Nhiệt độ</th>
+              <th>Độ ẩm</th>
+              <th>VPD</th>
+              <th>Ẩm đất</th>
+              <th>Cảm biến mở rộng</th>
+              <th>Cập nhật</th>
+            </tr>
+          </thead>
+          <tbody id="nodes-table-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="card-subtle" style="margin-top: 16px;">
+        <strong>Ghép nối thêm Slave Node (ESP-NOW):</strong>
+        <span class="muted">
+          Kết nối Wi-Fi <code>SmartGreenhouse-AP</code>, mở <code>http://192.168.4.1</code> → mục <em>Cài đặt &amp; Quản lý Node</em> để duyệt thiết bị mới. Gateway sẽ tự đồng bộ lên bảng này.
+        </span>
+      </div>
+    </section>
+
+    <!-- ================= TAB 3: BIỂU ĐỒ & AI ================= -->
+    <section id="tab-analytics" class="tab-panel" role="tabpanel" hidden>
+      <div class="toolbar">
+        <div>
+          <h2 class="section-title">Biểu đồ vi khí hậu &amp; Dự báo 60 phút</h2>
+          <p class="section-subtitle">Theo dõi biến thiên Nhiệt độ, Độ ẩm, VPD và dự đoán sớm rủi ro từ Gateway AI (T09).</p>
+        </div>
+        <div class="segmented" id="chart-hours-group" role="group" aria-label="Khung thời gian biểu đồ">
+          <button type="button" class="seg-btn" data-hours="1">1 giờ</button>
+          <button type="button" class="seg-btn" data-hours="3">3 giờ</button>
+          <button type="button" class="seg-btn active" data-hours="6">6 giờ</button>
+          <button type="button" class="seg-btn" data-hours="24">24 giờ</button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 class="section-title">Nhiệt độ &amp; Độ ẩm không khí</h3>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#15803D;"></span>Nhiệt độ (°C)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#0369A1;"></span>Độ ẩm (%)</span>
+              <span class="legend-item"><span class="legend-swatch-dashed"></span>Dự báo +60p</span>
+            </div>
+          </div>
+          <div class="chart-stage">
+            <canvas id="chart-climate" data-gh-chart="climate"></canvas>
+            <div id="tooltip-climate" class="chart-tooltip" hidden></div>
+          </div>
+        </div>
+
+        <div class="chart-card">
+          <div class="chart-head">
+            <h3 class="section-title">Chỉ số VPD &amp; Vùng tối ưu</h3>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-swatch" style="background:#15803D;"></span>VPD (kPa)</span>
+              <span class="legend-item"><span class="legend-swatch" style="background:#86EFAC; height:10px;"></span>Vùng tối ưu</span>
+              <span class="legend-item"><span class="legend-swatch-dashed"></span>Dự báo +60p</span>
+            </div>
+          </div>
+          <div class="chart-stage">
+            <canvas id="chart-vpd" data-gh-chart="vpd"></canvas>
+            <div id="tooltip-vpd" class="chart-tooltip" hidden></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4" style="margin-top: 12px;">
+        <div class="card">
+          <div class="kpi-head">Dự báo Nhiệt độ (+60p)</div>
+          <div class="kpi-value" style="font-size:21px;"><span id="fc-temp">--</span><span class="kpi-unit">°C</span></div>
+        </div>
+        <div class="card">
+          <div class="kpi-head">Dự báo VPD (+60p)</div>
+          <div class="kpi-value" style="font-size:21px;"><span id="fc-vpd">--</span><span class="kpi-unit">kPa</span></div>
+        </div>
+        <div class="card">
+          <div class="kpi-head">Cảnh báo Sốc nhiệt</div>
+          <div style="margin-top:6px;"><span id="fc-shock-pill" class="pill pill-ok">Bình thường</span></div>
+        </div>
+        <div class="card">
+          <div class="kpi-head">Cảnh báo Đọng sương</div>
+          <div style="margin-top:6px;"><span id="fc-dew-pill" class="pill pill-ok">An toàn</span></div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Trợ lý Nông học Gemini (N01)</h2>
+          <p class="section-subtitle">Phân tích sinh lý cây trồng dựa trên số liệu thực tế và xu hướng 60 phút.</p>
+        </div>
+      </div>
+
+      <div class="grid-ai">
+        <div class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div class="field">
+            <label for="ai-crop-select">Loại cây trồng</label>
+            <select id="ai-crop-select" class="select"></select>
+            <span id="ai-crop-spec" class="muted" style="margin-top:2px;">—</span>
+          </div>
+
+          <div class="field">
+            <label for="ai-api-key">Google Gemini API Key</label>
+            <input id="ai-api-key" type="password" class="input" placeholder="AIzaSy... (để trống nếu đã đặt biến môi trường GEMINI_API_KEY)" autocomplete="off" />
+            <span id="ai-key-hint" class="muted"></span>
+          </div>
+
+          <div class="field">
+            <label>Câu hỏi gợi ý</label>
+            <div class="prompt-chips">
+              <button type="button" class="btn btn-sm ai-chip" data-q="Với tốc độ tăng nhiệt và chỉ số VPD hiện tại, cây có nguy cơ bị sốc nhiệt hoặc cháy rìa lá không?">Đánh giá sốc nhiệt</button>
+              <button type="button" class="btn btn-sm ai-chip" data-q="Độ ẩm và VPD hiện tại có tạo điều kiện cho nấm phấn trắng hoặc đọng sương hại lá không?">Nguy cơ nấm &amp; sương</button>
+              <button type="button" class="btn btn-sm ai-chip" data-q="Tôi nên bật quạt đối lưu hay kích hoạt bơm tưới lúc này? Thời gian khuyến nghị là bao lâu?">Khuyến nghị quạt &amp; bơm</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="ai-question">Câu hỏi cho chuyên gia</label>
+            <textarea id="ai-question" class="textarea" placeholder="Nhập câu hỏi về chế độ tưới, thông gió hoặc sinh lý cây trồng..."></textarea>
+          </div>
+
+          <button type="button" id="btn-ai-analyze" class="btn btn-primary">Phân tích với Gemini</button>
+        </div>
+
+        <div class="card" style="display:flex; flex-direction:column;">
+          <div class="chart-head">
+            <h3 class="section-title">Kết quả tư vấn</h3>
+            <span id="ai-model-badge" class="pill pill-muted">Chưa phân tích</span>
+          </div>
+          <div id="ai-output" class="ai-output">
+            <p class="muted">Chọn cây trồng, nhập câu hỏi (nếu có) và bấm <strong>Phân tích với Gemini</strong> để nhận chẩn đoán.</p>
+          </div>
+          <div id="ai-action-bar" class="ai-action-bar" hidden>
+            <span class="muted">Áp dụng khuyến nghị cho Master Node:</span>
+            <div class="toolbar-group">
+              <button type="button" id="btn-ai-apply-fan" class="btn btn-sm" hidden>Bật quạt 80%</button>
+              <button type="button" id="btn-ai-apply-pump" class="btn btn-sm" hidden>Bật bơm tưới</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= TAB 4: TƯỚI & CẢNH BÁO ================= -->
+    <section id="tab-irrigation" class="tab-panel" role="tabpanel" hidden>
+      <div class="section-header" style="margin-top:0;">
+        <div>
+          <h2 class="section-title">Quy tắc Tưới tự động</h2>
+          <p class="section-subtitle">Cài đặt ngưỡng độ ẩm đất hoặc lịch hẹn giờ hằng ngày (tự động thực thi qua PC Gateway).</p>
+        </div>
+        <div class="toolbar-group">
+          <span class="pill pill-ok">Đang bật: <strong id="irr-enabled-cnt" class="mono">0/0</strong></span>
+          <span class="pill pill-info">Chu kỳ đã chạy: <strong id="irr-cycles-cnt" class="mono">0</strong></span>
+          <span class="pill pill-muted">Ước tính nước: <strong id="irr-liters-cnt" class="mono">0.00 L</strong></span>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <form id="form-irrigation-rule" class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 class="section-title">Thêm quy tắc tưới mới</h3>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="irr-name">Tên quy tắc</label>
+              <input id="irr-name" class="input" type="text" required placeholder="VD: Tưới chống khô rễ Khu A" />
+            </div>
+            <div class="field">
+              <label for="irr-target">Node thực thi</label>
+              <select id="irr-target" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="irr-threshold">Ngưỡng ẩm đất kích hoạt (%)</label>
+              <input id="irr-threshold" class="input mono" type="number" min="5" max="95" step="1" value="38" />
+            </div>
+            <div class="field">
+              <label for="irr-duration">Thời lượng bơm (giây)</label>
+              <input id="irr-duration" class="input mono" type="number" min="2" max="120" step="1" value="8" />
+            </div>
+            <div class="field">
+              <label for="irr-cooldown">Thời gian nghỉ giữa 2 lần (phút)</label>
+              <input id="irr-cooldown" class="input mono" type="number" min="1" max="1440" step="1" value="15" />
+            </div>
+            <div class="field">
+              <label for="irr-sched-time">Giờ hẹn hằng ngày (HH:MM)</label>
+              <input id="irr-sched-time" class="input mono" type="text" pattern="\d{2}:\d{2}" value="07:00" />
+            </div>
+          </div>
+          <div class="toolbar-group">
+            <label class="check-row"><input id="irr-auto-mode" type="checkbox" checked /> Tự động khi ẩm đất dưới ngưỡng</label>
+            <label class="check-row"><input id="irr-sched-enabled" type="checkbox" /> Bật lịch hẹn giờ hằng ngày</label>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Lưu quy tắc tưới</button>
+          </div>
+        </form>
+
+        <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 class="section-title">Danh sách quy tắc</h3>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tên quy tắc</th>
+                  <th>Node</th>
+                  <th>Điều kiện</th>
+                  <th>Trạng thái</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="irr-rules-rows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <h3 class="section-title">Lịch sử tưới tự động</h3>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Quy tắc</th>
+              <th>Node</th>
+              <th>Lý do kích hoạt</th>
+              <th>Ẩm đất (%)</th>
+              <th>Thời lượng (s)</th>
+              <th>Lượng nước (mL)</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="irr-logs-rows"></tbody>
+        </table>
+      </div>
+
+      <div class="section-header" style="margin-top:26px;">
+        <div>
+          <h2 class="section-title">Nhật ký Cảnh báo &amp; Sự kiện</h2>
+          <p class="section-subtitle">Theo dõi cảnh báo ngưỡng, mất kết nối phần cứng và lịch sử hệ thống.</p>
+        </div>
+        <div class="toolbar-group">
+          <select id="al-sev-filter" class="select" aria-label="Lọc theo mức độ">
+            <option value="ALL">Mức độ: Tất cả</option>
+            <option value="CRITICAL">Nghiêm trọng</option>
+            <option value="WARNING">Cảnh báo</option>
+            <option value="INFO">Thông tin</option>
+          </select>
+          <select id="al-type-filter" class="select" aria-label="Lọc theo loại sự kiện">
+            <option value="ALL">Loại: Tất cả</option>
+          </select>
+          <select id="al-ack-filter" class="select" aria-label="Lọc trạng thái đọc">
+            <option value="ALL">Trạng thái: Tất cả</option>
+            <option value="UNREAD">Chưa đọc</option>
+            <option value="ACK">Đã xem</option>
+          </select>
+          <button type="button" id="btn-ack-all" class="btn btn-primary">Xác nhận tất cả</button>
+          <a id="link-export-csv" class="btn" href="/api/alerts/export.csv" download="greenhouse_alerts_audit.csv">Xuất CSV</a>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Thời gian</th>
+              <th>Node</th>
+              <th>Loại</th>
+              <th>Mức độ</th>
+              <th>Nội dung</th>
+              <th>Xử lý</th>
+            </tr>
+          </thead>
+          <tbody id="al-events-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ================= TAB 5: HỆ THỐNG ================= -->
+    <section id="tab-settings" class="tab-panel" role="tabpanel" hidden>
+      <div class="grid-2">
+        <form id="form-gateway-config" class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div>
+            <h2 class="section-title">Ngưỡng cảnh báo &amp; Cấu hình Gateway</h2>
+            <p class="section-subtitle">Lưu trực tiếp vào <code id="cfg-file-path" class="mono">gateway/config.yaml</code> (giữ nguyên token bảo mật).</p>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="cfg-temp-low">Nhiệt độ thấp (°C)</label>
+              <input id="cfg-temp-low" class="input mono" type="number" step="0.5" min="0" max="35" required />
+            </div>
+            <div class="field">
+              <label for="cfg-temp-high">Nhiệt độ cao (°C)</label>
+              <input id="cfg-temp-high" class="input mono" type="number" step="0.5" min="15" max="55" required />
+            </div>
+            <div class="field">
+              <label for="cfg-humi-low">Độ ẩm thấp (%)</label>
+              <input id="cfg-humi-low" class="input mono" type="number" step="1" min="5" max="85" required />
+            </div>
+            <div class="field">
+              <label for="cfg-humi-high">Độ ẩm cao (%)</label>
+              <input id="cfg-humi-high" class="input mono" type="number" step="1" min="40" max="100" required />
+            </div>
+            <div class="field">
+              <label for="cfg-vpd-low">VPD thấp (kPa)</label>
+              <input id="cfg-vpd-low" class="input mono" type="number" step="0.05" min="0.05" max="2" required />
+            </div>
+            <div class="field">
+              <label for="cfg-vpd-high">VPD cao (kPa)</label>
+              <input id="cfg-vpd-high" class="input mono" type="number" step="0.05" min="0.4" max="5" required />
+            </div>
+            <div class="field">
+              <label for="cfg-sample-sec">Chu kỳ lấy mẫu Gateway (giây)</label>
+              <input id="cfg-sample-sec" class="input mono" type="number" step="1" min="1" max="120" required />
+            </div>
+            <div class="field">
+              <label for="cfg-serial-port">Cổng Serial dự phòng</label>
+              <input id="cfg-serial-port" class="input mono" type="text" required />
+            </div>
+          </div>
+
+          <label class="check-row"><input id="cfg-req-hw" type="checkbox" /> Yêu cầu phần cứng thật (Tắt vòng lặp mô phỏng Gateway)</label>
+          <label class="check-row"><input id="cfg-auto-detect" type="checkbox" /> Tự động dò cổng USB Serial ESP32</label>
+          <label class="check-row"><input id="cfg-gw-sync" type="checkbox" /> Bật đồng bộ CoreIOT Gateway API (T15: v1/gateway/*)</label>
+
+          <div>
+            <button type="submit" class="btn btn-primary">Lưu cấu hình Gateway</button>
+          </div>
+        </form>
+
+        <div style="display:flex; flex-direction:column; gap:14px;">
+          <form id="form-preferences" class="card" style="display:flex; flex-direction:column; gap:12px;">
+            <div>
+              <h2 class="section-title">Tùy chọn hiển thị &amp; Vận hành</h2>
+              <p class="section-subtitle">Áp dụng tức thì cho giao diện Web Dashboard.</p>
+            </div>
+            <div class="form-grid-2">
+              <div class="field">
+                <label for="pref-operator">Tên người vận hành</label>
+                <input id="pref-operator" class="input" type="text" />
+              </div>
+              <div class="field">
+                <label for="pref-refresh">Chu kỳ làm mới (giây)</label>
+                <select id="pref-refresh" class="select mono">
+                  <option value="2">2 giây</option>
+                  <option value="3">3 giây</option>
+                  <option value="5">5 giây</option>
+                  <option value="10">10 giây</option>
+                </select>
+              </div>
+            </div>
+            <label class="check-row">
+              <input id="pref-demo-mode" type="checkbox" />
+              Chế độ Demo (Hiển thị dữ liệu mẫu khi không cắm mạch)
+            </label>
+            <div>
+              <button type="submit" class="btn btn-primary">Áp dụng tùy chọn</button>
+            </div>
+          </form>
+
+          <div class="card">
+            <h3 class="section-title" style="margin-bottom:10px;">Thông tin kết nối CoreIOT</h3>
+            <dl class="kv-list">
+              <dt>Broker MQTT</dt>
+              <dd id="info-broker" class="mono">—</dd>
+              <dt>Device Token</dt>
+              <dd id="info-token" class="mono">—</dd>
+              <dt>AP ghép nối Slave</dt>
+              <dd class="mono">SmartGreenhouse-AP (192.168.4.1)</dd>
+            </dl>
+          </div>
+        </div>
+      </div>
+
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Quản lý Vùng trồng (Multi-Zone)</h2>
+          <p class="section-subtitle">Phân tách dữ liệu cảm biến và ngưỡng sinh lý theo từng khu vực nhà kính.</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Mã vùng</th>
+                <th>Tên hiển thị</th>
+                <th>Cây trồng</th>
+                <th>Ngưỡng T / RH / VPD</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="zones-table-rows"></tbody>
+          </table>
+        </div>
+
+        <form id="form-zone-upsert" class="card" style="display:flex; flex-direction:column; gap:10px;">
+          <h3 class="section-title">Thêm hoặc cập nhật vùng</h3>
+          <div class="form-grid-2">
+            <div class="field">
+              <label for="zone-id-in">Mã vùng (VD: ZONE_B)</label>
+              <input id="zone-id-in" class="input mono" type="text" value="ZONE_B" required />
+            </div>
+            <div class="field">
+              <label for="zone-name-in">Tên vùng hiển thị</label>
+              <input id="zone-name-in" class="input" type="text" value="Zone B · Nhà ươm" required />
+            </div>
+            <div class="field">
+              <label for="zone-crop-in">Hồ sơ cây trồng</label>
+              <select id="zone-crop-in" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="zone-fusion-in">Chế độ hợp nhất mặc định</label>
+              <select id="zone-fusion-in" class="select">
+                <option value="auto">Tự động (Master → Slave)</option>
+                <option value="average">Trung bình mọi Node</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <button type="submit" class="btn btn-primary">Lưu vùng trồng</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="confirm-dialog" class="modal" aria-labelledby="confirm-title">
+    <h3 id="confirm-title" class="modal-title">Xác nhận thao tác</h3>
+    <p id="confirm-desc" class="modal-desc"></p>
+    <div class="modal-actions">
+      <button type="button" id="confirm-cancel" class="btn">Hủy</button>
+      <button type="button" id="confirm-ok" class="btn btn-primary">Xác nhận</button>
+    </div>
+  </dialog>
+
+  <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/static/charts.js?v=2"></script>
+  <script src="/static/app.js?v=2"></script>
+</body>
+</html>

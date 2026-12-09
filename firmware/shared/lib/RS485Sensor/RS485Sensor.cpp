@@ -176,14 +176,12 @@ bool RS485Sensor::tryAutoDetect() {
         bool swapPins;
     };
     const ScanProfile profiles[] = {
-        {4800, 0x01, false},
-        {4800, 0x01, true},
-        {9600, 0x01, false},
-        {9600, 0x01, true},
-        {2400, 0x01, false},
-        {2400, 0x01, true},
-        {4800, 0x02, false},
-        {9600, 0x02, false},
+        {9600, 0x02, true}, {9600, 0x03, true}, {9600, 0x04, true},
+        {9600, 0x05, true}, {9600, 0x06, true}, {9600, 0x07, true},
+        {9600, 0x08, true}, {9600, 0x09, true}, {9600, 0x0A, true},
+        {4800, 0x02, true}, {4800, 0x03, true}, {4800, 0x04, true},
+        {4800, 0x05, true}, {4800, 0x06, true}, {4800, 0x07, true},
+        {4800, 0x08, true}, {4800, 0x09, true}, {4800, 0x0A, true},
     };
     const size_t numProfiles = sizeof(profiles) / sizeof(profiles[0]);
     const ScanProfile &prof = profiles[_scanStep % numProfiles];

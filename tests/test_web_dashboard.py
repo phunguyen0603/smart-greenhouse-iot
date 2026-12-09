@@ -17,7 +17,7 @@ if GATEWAY_DIR not in sys.path:
     sys.path.insert(0, GATEWAY_DIR)
 
 from web_app import create_app  # noqa: E402
-from ui.tokens import CAPABILITY_FLAGS  # noqa: E402
+from constants import CAPABILITY_FLAGS  # noqa: E402
 
 
 def test_web_dashboard_routes_and_lifecycle():

@@ -14,7 +14,7 @@ Hệ thống đã được hiện thực hoàn chỉnh 100% các tiêu chí từ
 | **Master Node (ESP32-S3 YoloUNO)** | `firmware/master_node/` | • Thu thập DHT20 qua I2C, lọc số 2 tầng (Median 5 + EMA $\alpha=0.25$).<br>• Hiển thị màn hình LCD 16x2 (địa chỉ I2C `0x21`).<br>• Suy luận TinyML tại biên: thời gian **2.2 us**, độ chính xác **99.0%**.<br>• Mở Wi-Fi AP không mật khẩu `SmartGreenhouse-AP` tích hợp **Captive Portal** (DNS port 53).<br>• Quản lý mạng lưới ESP-NOW, lưu danh sách Node vào **Flash NVS**.<br>• Web Dashboard 2 Tab: Màn hình chính & Cài đặt kết nạp. |
 | **Slave Node (ESP32 / YoloUNO)** | `firmware/slave_node/` | • Tự động gửi gói tin xin kết nạp `MSG_PAIR_REQ`.<br>• Lưu MAC Master vào Flash (NVS) tự kết nối lại sau khi cúp điện.<br>• Định kỳ gửi **Heartbeat mỗi 3 giây** (`MSG_HEARTBEAT`).<br>• Điều khiển độc lập Quạt PWM & Rơ-le Bơm.<br>• Tự nhận diện Plug & Play: DHT20, LCD, Soil, Fan, Pump, RS485.<br>• Watchdog Failsafe: ngắt tải an toàn nếu mất tín hiệu Master > 45s.<br>• Nút BOOT giữ 3s để hủy ghép đôi và đổi Master mới. |
 | **Shared Contract & Drivers** | `firmware/shared/` | • `include/espnow_protocol.h`: Contract `struct_greenhouse_msg`, `MessageType`, `CAP_*` dùng chung.<br>• `boards/yolo_uno.json` & `lib/`: Driver DHT20, LCD, RS485 dùng chung. |
-| **IoT Gateway PC (Python)** | `gateway/` | • Đọc cổng USB CDC Native của YoloUNO qua Serial JSON.<br>• SQLite Offline Buffer tự lưu bù dữ liệu khi đứt mạng.<br>• Cầu nối MQTT lên CoreIOT Cloud (`v1/gateway/telemetry`).<br>• Thuật toán AI dự báo xu hướng vi khí hậu trước 1 giờ.<br>• Giao diện Streamlit Dashboard cục bộ (`dashboard_app.py`).<br>• Trợ lý AI Google Gemini (`llm_assistant.py`). |
+| **IoT Gateway PC (Python)** | `gateway/` | • Đọc cổng USB CDC Native của YoloUNO qua Serial JSON.<br>• SQLite Offline Buffer tự lưu bù dữ liệu khi đứt mạng.<br>• Cầu nối MQTT lên CoreIOT Cloud (`v1/gateway/telemetry`).<br>• Thuật toán AI dự báo xu hướng vi khí hậu trước 1 giờ.<br>• Giao diện FastAPI Web Dashboard cục bộ (`web_app.py`, `web/`).<br>• Trợ lý AI Google Gemini (`llm_assistant.py`). |
 | **Đám mây CoreIOT** | `app.coreiot.io` | • RuleChain tự động hóa kích hoạt RPC bật/tắt thiết bị.<br>• Cảnh báo tức thời qua Telegram Bot & Notification Center. |
 
 ---
@@ -147,7 +147,7 @@ typedef struct struct_greenhouse_msg {
 5. **Hủy kết nạp & Xóa Node linh hoạt**:
    * **Xóa trực tiếp trên Màn hình chính**: Ngay trên thẻ riêng của mỗi Node con ở Dashboard, có sẵn nút **`[🗑️ XÓA NODE]`**. Bấm xác nhận là Node sẽ được xóa ngay tức khắc.
    * **Xóa trong tab Cài đặt**: Vào tab **`⚙️ CÀI ĐẶT & QUẢN LÝ NODE`** $\rightarrow$ Khu vực **`🗑️ Quản Lý & Xóa Node (Lưu Flash NVS)`** $\rightarrow$ Bấm nút **`[🗑️ XÓA NODE]`**. Node sẽ bị hủy đăng ký trong Flash NVS của Master.
-   * **Xóa trên Local Gateway Streamlit**: Vào tab `Topology Manager` trên Streamlit app $\rightarrow$ mục `🗑️ Xóa Sub-Node khỏi hệ thống` để dọn dẹp cơ sở dữ liệu SQLite.
+   * **Xóa trên Local Gateway Web Dashboard**: Vào tab `Node & Cảm biến` trên giao diện FastAPI (`http://localhost:8080`) để hủy gán / xóa Sub-Node khỏi cơ sở dữ liệu SQLite.
 
 ---
 
@@ -202,8 +202,8 @@ pio device monitor -b 115200
 # 5. Khởi chạy IoT Gateway Python kết nối CoreIOT
 python .\gateway\gateway_service.py
 
-# 6. Khởi chạy Giao diện Dashboard máy tính (Streamlit)
-streamlit run .\gateway\dashboard_app.py
+# 6. Khởi chạy Giao diện Web Dashboard cục bộ (FastAPI)
+python .\gateway\web_app.py
 
 # 7. Huấn luyện lại mô hình TinyML khi có dữ liệu mới
 python .\ai_training\dataset_generator.py

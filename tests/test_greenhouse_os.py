@@ -2,8 +2,7 @@
 End-to-End QA Suite for GREENHOUSE OS:
 1. SQLite system_status freshness, command confirmation lifecycle (PENDING->SENT->CONFIRMED/FAILED/TIMEOUT),
    irrigation rules/logs, and user preferences.
-2. Config manager masking and Altair chart generation.
-3. Streamlit AppTest navigation across all 7 GREENHOUSE OS modules with zero exceptions.
+2. Config manager masking, demo dataset generation, multi-node zone fusion, and RS485 role overrides.
 """
 
 import os
@@ -18,18 +17,10 @@ if GATEWAY_DIR not in sys.path:
     sys.path.insert(0, GATEWAY_DIR)
 
 from greenhouse_db import GreenhouseStore  # noqa: E402
-from ui.config_manager import mask_token, load_gateway_config  # noqa: E402
-from ui.demo_data import generate_demo_telemetry, generate_demo_slaves  # noqa: E402
-from ui.charts import (  # noqa: E402
-    render_climate_chart,
-    render_vpd_chart,
-    render_metric_chart,
-    render_forecast_chart,
-    render_event_bar_chart,
-)
-from ui.tokens import MODULES, CAPABILITY_FLAGS  # noqa: E402
-from ui.components import resolve_ui_zone_state, rs485_is_air, rs485_is_soil  # noqa: E402
-from ui.assets import get_isometric_greenhouse_svg  # noqa: E402
+from config_manager import mask_token, load_gateway_config  # noqa: E402
+from demo_data import generate_demo_telemetry, generate_demo_slaves  # noqa: E402
+from constants import CAPABILITY_FLAGS  # noqa: E402
+from zone_resolver import resolve_zone_state as resolve_ui_zone_state, rs485_is_air, rs485_is_soil  # noqa: E402
 
 
 def test_store_lifecycle():
@@ -121,7 +112,7 @@ def test_store_lifecycle():
     print("[PASS] test_store_lifecycle")
 
 
-def test_config_and_charts():
+def test_config_and_demo_data():
     assert mask_token("abcdefghijklmnop") == "abcd••••••••mnop"
     assert mask_token("YOUR_COREIOT_ACCESS_TOKEN_HERE") == "Not configured"
     cfg = load_gateway_config()
@@ -130,54 +121,8 @@ def test_config_and_charts():
     demo_df = generate_demo_telemetry(hours=4)
     slaves = generate_demo_slaves()
     assert len(demo_df) >= 24 and len(slaves) == 1
-
-    assert render_climate_chart(demo_df) is not None
-    assert render_vpd_chart(demo_df) is not None
-    assert render_metric_chart(demo_df, "temperature", "Temp", 18, 33) is not None
-    assert render_forecast_chart(demo_df) is not None
-    assert render_event_bar_chart([{"event_type": "HEAT_STRESS"}, {"event_type": "ACTUATOR_RPC"}]) is not None
-    assert render_climate_chart(demo_df, theme_mode="dark") is not None
-    assert render_vpd_chart(demo_df, theme_mode="dark") is not None
-
-    svg_long = get_isometric_greenhouse_svg("light", "Zone A · Main Greenhouse")
-    assert ">Zone A<" in svg_long and "<title>Zone A · Main Greenhouse</title>" in svg_long
-    svg_arb = get_isometric_greenhouse_svg("dark", "Bay & Nursery 2026 <East>")
-    assert "&lt;East&gt;" in svg_arb and "width=" in svg_arb
-    print("[PASS] test_config_and_charts")
-
-
-def test_streamlit_apptest_all_routes():
-    from streamlit.testing.v1 import AppTest
-
-    app_path = os.path.join(GATEWAY_DIR, "dashboard_app.py")
-    at = AppTest.from_file(app_path, default_timeout=15)
-    at.run()
-    assert not at.exception, f"Initial overview load failed: {at.exception}"
-
-    # Verify Light Mode across all 7 modules
-    for mod_key, mod_title, _ in MODULES:
-        btn_matches = [b for b in at.sidebar.button if b.key == f"nav_sb_{mod_key}"]
-        assert btn_matches, f"Missing sidebar navigation button for {mod_key}"
-        btn_matches[0].click().run()
-        assert not at.exception, f"Module '{mod_title}' (Light) raised exception: {at.exception}"
-
-    # Toggle GroCloud Dark Theme and verify Overview & Analytics render cleanly
-    dark_toggles = [t for t in at.sidebar.toggle if t.key == "sb_theme_toggle"]
-    assert dark_toggles, "Missing sidebar theme toggle"
-    dark_toggles[0].set_value(True).run()
-    assert not at.exception, f"Dark theme toggle raised exception: {at.exception}"
-
-    for mod_key in ("overview", "sensors", "analytics"):
-        btn_matches = [b for b in at.sidebar.button if b.key == f"nav_sb_{mod_key}"]
-        btn_matches[0].click().run()
-        assert not at.exception, f"Module '{mod_key}' (Dark) raised exception: {at.exception}"
-
-    # Restore default light theme in persisted store so test leaves clean state
-    dark_toggles = [t for t in at.sidebar.toggle if t.key == "sb_theme_toggle"]
-    dark_toggles[0].set_value(False).run()
-    assert any(sb.key == "sb_fusion_select" for sb in at.sidebar.selectbox), "Missing sidebar fusion selector"
-
-    print(f"[PASS] test_streamlit_apptest_all_routes ({len(MODULES)}/7 light + dark routes verified)")
+    assert {"temperature", "humidity", "vpd", "predicted_temp_60m", "predicted_vpd_60m"}.issubset(demo_df.columns)
+    print("[PASS] test_config_and_demo_data")
 
 
 def test_multinode_slave_fusion_and_rs485():
@@ -471,10 +416,7 @@ def test_zones_ext_i2c_rs485_role_and_estop():
 
 if __name__ == "__main__":
     test_store_lifecycle()
-    test_config_and_charts()
+    test_config_and_demo_data()
     test_multinode_slave_fusion_and_rs485()
     test_zones_ext_i2c_rs485_role_and_estop()
-    test_streamlit_apptest_all_routes()
-    print("ALL_GREENHOUSE_OS_QA_PASSED")
-    test_streamlit_apptest_all_routes()
     print("ALL_GREENHOUSE_OS_QA_PASSED")

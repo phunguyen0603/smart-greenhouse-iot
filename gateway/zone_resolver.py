@@ -1,6 +1,5 @@
 """
-Streamlit-free multi-node greenhouse zone & sensor fusion resolver.
-Shared between the FastAPI Web Dashboard (`gateway/web_app.py`) and legacy Streamlit UI.
+Multi-node greenhouse zone & sensor fusion resolver for the FastAPI Web Dashboard (`gateway/web_app.py`).
 """
 
 import math
@@ -8,9 +7,9 @@ import time
 import pandas as pd
 
 try:
-    from .ui.tokens import CAPABILITY_FLAGS
+    from .constants import CAPABILITY_FLAGS
 except ImportError:
-    from ui.tokens import CAPABILITY_FLAGS
+    from constants import CAPABILITY_FLAGS
 
 
 def calc_vpd_kpa(temp_c: float, humi_pct: float) -> float:

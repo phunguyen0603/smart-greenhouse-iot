@@ -88,6 +88,6 @@ python gateway/gateway_service.py
    * Copy kết quả `Average Latency`, `Min / Max` điền vào **Bảng 4.2.2** trong `BaoCao_KhungChuan_SmartGreenhouse.md`.
 2. **Test Tasmota (`T01`):** Làm theo hướng dẫn tại `firmware/tasmota_demo/tasmota_guide.md` trên Board thứ 2 (hoặc nạp tạm lên Board 1 sau khi đã quay video xong phần firmware chính) để chụp ảnh Web UI Tasmota hiển thị DHT20.
 3. **Test Local Dashboard (`T10`) & Trợ lý ảo LLM (`N01`):**
-   * Chạy giao diện cục bộ: `streamlit run gateway/dashboard_app.py`
+   * Chạy giao diện cục bộ (FastAPI Web Dashboard): `python gateway/web_app.py`
    * Test Trợ lý ảo LLM: `python gateway/llm_assistant.py`
 4. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.

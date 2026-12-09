@@ -28,9 +28,9 @@ if BASE_DIR not in sys.path:
 
 from greenhouse_db import GreenhouseStore  # noqa: E402
 from llm_assistant import CROP_PROFILES, analyze_greenhouse_state, get_crop_profile  # noqa: E402
-from ui.config_manager import get_active_config_path, load_gateway_config, mask_token, save_settings_to_config  # noqa: E402
-from ui.demo_data import generate_demo_slaves, generate_demo_telemetry  # noqa: E402
-from ui.tokens import CAPABILITY_FLAGS, CROP_PROFILE_OPTIONS, CROP_TARGET_SPECS  # noqa: E402
+from config_manager import get_active_config_path, load_gateway_config, mask_token, save_settings_to_config  # noqa: E402
+from demo_data import generate_demo_slaves, generate_demo_telemetry  # noqa: E402
+from constants import CAPABILITY_FLAGS, CROP_PROFILE_OPTIONS, CROP_TARGET_SPECS  # noqa: E402
 from zone_resolver import (  # noqa: E402
     build_fusion_options,
     evaluate_connection_state,

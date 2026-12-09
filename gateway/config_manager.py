@@ -5,7 +5,7 @@ Safe configuration persistence for gateway/config.yaml without exposing secrets.
 import os
 import yaml
 
-GATEWAY_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+GATEWAY_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(GATEWAY_DIR, "config.yaml")
 EXAMPLE_CONFIG_PATH = os.path.join(GATEWAY_DIR, "config.example.yaml")
 

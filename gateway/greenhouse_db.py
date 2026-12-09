@@ -1,6 +1,6 @@
 """
 Shared SQLite Storage & Event/Topology Manager for Smart Greenhouse Gateway & Custom Dashboard.
-Uses SQLite WAL mode for safe concurrent access between gateway_service.py and dashboard_app.py.
+Uses SQLite WAL mode for safe concurrent access between gateway_service.py and web_app.py.
 Supports:
 - Offline telemetry buffering (T15)
 - Real-time telemetry history feed (T10 / N06)

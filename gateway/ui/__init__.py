@@ -1,1 +1,0 @@
-"""GREENHOUSE OS UI package."""

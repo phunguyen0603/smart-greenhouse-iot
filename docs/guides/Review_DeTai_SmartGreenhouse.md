@@ -55,7 +55,7 @@ flowchart TD
     subgraph GATEWAY["IoT Gateway Cục Bộ (PC / Raspberry Pi)"]
         GW_CORE["Gateway Service (T08, T15)<br><i>Quản lý Sub-devices, Storage Buffer</i>"]
         GW_AI["AI Computer Vision (T09, N04)<br><i>YOLOv8 phát hiện sâu bệnh, vàng lá</i>"]
-        GW_UI["Dashboard cục bộ PyQt / Streamlit (T10, N06)<br><i>Màn hình cổng nhà kính</i>"]
+        GW_UI["Dashboard cục bộ PyQt / FastAPI Web Dashboard (T10, N06)<br><i>Màn hình cổng nhà kính</i>"]
         GW_LLM["Trợ lý nông học ảo LLM (N01)<br><i>Gemini API + Function Calling</i>"]
     end
 
@@ -93,7 +93,7 @@ flowchart TD
 | **T07** | Webserver trên thiết bị | 1.0 | Viết Webserver bất đồng bộ (`ESPAsyncWebServer`) lưu trong LittleFS; phát Wi-Fi AP cứu hộ cho phép kỹ sư xem dữ liệu và bật tắt bơm local khi mất net. | Dễ | Chụp ảnh giao diện web tùy biến bằng HTML/CSS/JS chạy trên IP `192.168.4.1` khi thiết bị phát AP. |
 | **T08** | IoT Gateway trên PC / Raspberry Pi | 1.0 | Viết script Python chạy trên PC/Pi nhận dữ liệu cảm biến từ cổng Serial/MQTT nội bộ, đóng gói JSON telemetry chuẩn ThingsBoard đẩy lên Cloud CoreIOT. | Dễ | Script Python dùng thư viện `paho-mqtt` và `pyserial`; chụp màn hình terminal log gateway điều hướng 2 chiều. |
 | **T09** | AI chạy trên IoT Gateway local | 1.0 | Camera USB gắn trên giàn cây nối vào Gateway PC; chạy mô hình thị giác máy tính **YOLOv8n** phát hiện bệnh vàng lá, sâu cuốn lá hoặc quả chín. | Khá | Minh chứng khung hình Bounding Box có độ tin cậy $> 85\%$ và dòng log Gateway gửi telemetry phát hiện bệnh lên CoreIOT. |
-| **T10** | Giao diện giám sát tại Gateway local | 1.0 | Xây dựng GUI máy tính (dùng Python PyQt6 hoặc Streamlit) đặt tại cổng vào nhà kính, hiển thị đồ thị cảm biến và camera AI thời gian thực. | Dễ | Chụp ảnh màn hình Desktop App chạy độc lập không phụ thuộc vào trình duyệt hay internet ra ngoài. |
+| **T10** | Giao diện giám sát tại Gateway local | 1.0 | Xây dựng GUI/Web Dashboard cục bộ (dùng Python PyQt6 hoặc FastAPI Web Dashboard) đặt tại cổng vào nhà kính, hiển thị đồ thị cảm biến và trạng thái AI thời gian thực. | Dễ | Chụp ảnh màn hình Dashboard cục bộ chạy độc lập không phụ thuộc vào internet ra ngoài. |
 | **T11** | CoreIOT Template & Dashboard | 1.0 | Thiết kế Dashboard hoàn chỉnh trên CoreIOT: Đồng hồ Gauge vi khí hậu, biểu đồ lịch sử Timeseries, công tắc Switch bật bơm/quạt từ xa. | Dễ | Cung cấp link public dashboard và ảnh chụp đầy đủ các widget hiển thị lẫn widget điều khiển RPC. |
 | **T12** | CoreIOT RuleChain thông minh | 1.0 | Thiết kế luồng xử lý tự động: Kết hợp độ ẩm đất $< 35\%$ và nhiệt độ $> 32^\circ\text{C}$ để kích hoạt tưới nhỏ giọt; ngắt khi ẩm $> 65\%$; khóa bơm nếu bồn cạn. | Vừa | Chụp ảnh sơ đồ RuleChain, cấu hình node Filter JS Script và node Action `RPC Call Request`. |
 | **T13** | Gửi cảnh báo Notification vượt ngưỡng | 0.5 | Cấu hình node `Create Alarm` (CRITICAL) khi nhiệt độ nhà kính $> 40^\circ\text{C}$ $\to$ Đẩy cảnh báo qua Email hoặc Bot Telegram cho kỹ sư. | Dễ | Chụp ảnh tin nhắn Telegram nhận được có tiêu đề cảnh báo, giá trị cảm biến vượt ngưỡng và mốc thời gian thực tế. |

@@ -49,7 +49,7 @@
 | **T07** | Webserver trên thiết bị (tự hiện thực – hiển thị, điều khiển local) | 1.0 | Có | Mục 3.2.2 | `firmware/master_node/src/webserver_task.cpp` |
 | **T08** | IoT Gateway hiện thực trên PC: tổng hợp, gửi CoreIOT, nhận lệnh RPC | 1.0 | Có | Mục 3.4 | `gateway/gateway_service.py` |
 | **T09** | Chức năng AI chạy trên IoT Gateway local để phân tích & detect | 1.0 | Có | Mục 3.5 | `gateway/gateway_ai.py` |
-| **T10** | Giao diện giám sát – điều khiển trên IoT Gateway local | 1.0 | Có | Mục 3.4 | `gateway/dashboard_app.py` |
+| **T10** | Giao diện giám sát – điều khiển trên IoT Gateway local | 1.0 | Có | Mục 3.4 | `gateway/web_app.py` |
 | **T11** | Sử dụng template, thiết kế dashboard CoreIOT giám sát & điều khiển | 1.0 | Có | Mục 3.6.1 | `[Ảnh Dashboard + Public Link]` |
 | **T12** | Sử dụng RuleChain để phát triển tính năng thông minh | 1.0 | Có | Mục 3.6.2 | `[Ảnh RuleChain + JS Filter/RPC]` |
 | **T13** | Gửi cảnh báo bằng notification khi dữ liệu vượt ngưỡng | 0.5 | Có | Mục 3.6.2 | `[Ảnh chuông Notification / Telegram]` |
@@ -61,7 +61,7 @@
 | Mã | Tính năng nâng cao | Điểm | Hiện thực | Mục báo cáo | Minh chứng |
 | :-: | :--- | :-: | :-: | :-: | :--- |
 | **N01** | Trợ lý ảo – LLM | 1.0 | Có | Mục 3.7 | `gateway/llm_assistant.py` |
-| **N06** | Dashboard thiết kế riêng, có detect & record các sự kiện | 1.0 | Có | Mục 3.7 | `gateway/dashboard_app.py`, `gateway/greenhouse_db.py` |
+| **N06** | Dashboard thiết kế riêng, có detect & record các sự kiện | 1.0 | Có | Mục 3.7 | `gateway/web_app.py`, `gateway/greenhouse_db.py` |
 | **N07** | Tự triển khai (deploy) ThingsBoard trên máy local | 1.0 | Chưa chạy *(Cấu hình sẵn)* | Mục 3.7 | `docker_thingsboard/docker-compose.yml` |
 
 > **Tổng điểm tự đánh giá:** Công nghệ: **8.0 / 8.0** *(Tổng hiện thực 13.5đ, lấy trần 8.0)* – Nâng cao: **1.0 / 1.0** – Báo cáo: **2.0 / 2.0**.
@@ -123,7 +123,7 @@
 ## CHƯƠNG 2. PHÂN TÍCH HỆ THỐNG
 
 ### 2.1. Kiến trúc tổng thể
-* `[Chèn sơ đồ kiến trúc Hybrid Edge-Cloud: YoloUNO (I2C DHT20 + LCD + TinyML + Webserver + ESP-NOW + OTA) <-> USB Serial <-> PC Gateway (Python + Gateway AI + Streamlit + SQLite Buffer) <-> MQTT (app.coreiot.io:1883) <-> CoreIOT (RuleChain + Dashboard + Notification).]`
+* `[Chèn sơ đồ kiến trúc Hybrid Edge-Cloud: YoloUNO (I2C DHT20 + LCD + TinyML + Webserver + ESP-NOW + OTA) <-> USB Serial <-> PC Gateway (Python + Gateway AI + FastAPI Web Dashboard + SQLite Buffer) <-> MQTT (app.coreiot.io:1883) <-> CoreIOT (RuleChain + Dashboard + Notification).]`
 
 ### 2.2. Phân rã chức năng
 * `[Vẽ cây phân rã các chức năng F01–F07 thành các tác vụ con.]`
@@ -131,7 +131,7 @@
 ### 2.3. Phân lớp tính năng
 * **2.3.1. Lớp cảm biến:** DHT20 giao tiếp I2C (`GPIO 11 SDA`, `GPIO 12 SCL`), lọc Median 5 mẫu + EMA $\alpha=0.25$; Tasmota demo chạy script Berry `dht20.be` (`T01`).
 * **2.3.2. Lớp giao tiếp:** ESP-NOW Broadcast (`T06`) cấu trúc `struct_greenhouse_msg` truyền nhận giữa các node; USB CDC Serial `115200 baud` JSON từng dòng; MQTT (`v1/devices/me/*` và `v1/gateway/*`).
-* **2.3.3. Lớp IoT Gateway:** Python Gateway trên PC (`T08`, `T15`) đọc Serial, lưu đệm SQLite `gateway_buffer.db` khi ngắt mạng, chạy Streamlit local dashboard (`T10`).
+* **2.3.3. Lớp IoT Gateway:** Python Gateway trên PC (`T08`, `T15`) đọc Serial, lưu đệm SQLite `gateway_buffer.db` khi ngắt mạng, chạy FastAPI Web Dashboard cục bộ (`T10`).
 * **2.3.4. Lớp trí tuệ nhân tạo (Edge AI & Cloud Intelligence):**
   * *Tầng biên (ESP32-S3 TinyML - `T04`, `T05`):* Mạng nơ-ron đa tầng MLP (Input 4 đặc trưng $\to$ Dense 16 $\to$ Dense 8 $\to$ Softmax 3 lớp) triển khai bằng TensorFlow Lite for Microcontrollers (TFLite Micro). Tiền xử lý chuẩn hóa Z-score `StandardScaler` ($\mu, \sigma$) trực tiếp trên chip, suy luận chu kỳ 5 giây để phát hiện sớm nguy cơ sốc nhiệt khô hoặc nấm bệnh ẩm ướt với độ trễ siêu thấp (~2 µs) mà không phụ thuộc kết nối Internet.
   * *Tầng Gateway (Edge Forecasting - `T09`):* Thuật toán Linear Extrapolation hồi quy tuyến tính trên cửa sổ trượt telemetry để dự báo xu thế nhiệt ẩm và VPD trước 60 phút.
@@ -151,7 +151,7 @@
 | **F07** | Cập nhật firmware không dây & trợ lý AI hỏi đáp nông nghiệp | `T14, N01` | ArduinoOTA + Gemini API |
 
 ### 2.5. Công nghệ mới (nếu có)
-* Không sử dụng *(hoặc mô tả Streamlit / Berry Script trên Tasmota nếu giảng viên yêu cầu giải thích thêm)*.
+* Không sử dụng *(hoặc mô tả FastAPI Web Dashboard / Berry Script trên Tasmota nếu giảng viên yêu cầu giải thích thêm)*.
 
 ### 2.6. Danh sách thiết bị phần cứng
 
@@ -173,7 +173,7 @@
   * `3.2.1. Node quan trắc DHT20 trên Tasmota (T01) và FreeRTOS Firmware`
   * `3.2.2. Webserver trên thiết bị (T07)` *(ảnh chụp giao diện `192.168.4.1`)*
 * **3.3. Truyền thông giữa các thiết bị (`T06`):** Cấu trúc gói `struct_greenhouse_msg` và log gửi/nhận ESP-NOW.
-* **3.4. IoT Gateway (`T08`, `T09`, `T10`, `T15`):** Luồng đọc Serial JSON, thuật toán `GreenhouseGatewayAI`, giao diện Streamlit và cơ chế lưu đệm SQLite `gateway_buffer.db`.
+* **3.4. IoT Gateway (`T08`, `T09`, `T10`, `T15`):** Luồng đọc Serial JSON, thuật toán `GreenhouseGatewayAI`, giao diện FastAPI Web Dashboard và cơ chế lưu đệm SQLite `gateway_buffer.db`.
 ### 3.5. Trí tuệ nhân tạo trên thiết bị vi điều khiển (TinyML – `T04`, `T05`)
 
 #### 3.5.1. Bộ dữ liệu và Tiền xử lý chuẩn hóa Z-score (`T05`)
@@ -232,8 +232,8 @@
   * Mục 2 trình bày ma trận phân tích trạng thái vi khí hậu thực tế và đối chiếu hồ sơ sinh học.
   * Mục 3 tự động sinh khối lệnh JSON chấp hành `{"actions": {"fan": true/false, "pump": true/false, "light": true/false}}` để Gateway tự động gửi RPC kích hoạt cơ cấu tại nhà kính.
 
-#### 3.7.2. Giao diện trực quan tùy biến Streamlit và Hệ cơ sở dữ liệu sự kiện (`N06`)
-* Giao diện Dashboard cục bộ đa tab (`gateway/dashboard_app.py`) bao gồm: Tab Giám sát thời gian thực, Tab AI TinyML & Gateway Forecast 60 phút, Tab Lịch sử sự kiện SQLite, và Tab Trợ lý ảo Nông học tương tác trực tiếp với Gemini LLM.
+#### 3.7.2. Giao diện trực quan tùy biến FastAPI và Hệ cơ sở dữ liệu sự kiện (`N06`)
+* Giao diện Web Dashboard cục bộ đa tab (`gateway/web_app.py`, phục vụ tại `http://localhost:8080`) bao gồm 5 phân hệ: `Tổng quan & Điều khiển`, `Node & Cảm biến`, `Biểu đồ & AI` (TinyML & Gateway Forecast 60 phút + trợ lý ảo Gemini LLM), `Tưới & Cảnh báo` (lưu sự kiện SQLite & xuất CSV), và `Hệ thống`.
 
 #### 3.7.3. Triển khai nền tảng CoreIOT / ThingsBoard trên Docker cục bộ (`N07`)
 * Xây dựng cấu hình `docker_thingsboard/docker-compose.yml` sẵn sàng khởi chạy máy chủ ThingsBoard Community Edition cục bộ kèm PostgreSQL để dự phòng khi mất kết nối Internet toàn phần.
@@ -311,7 +311,7 @@
 * **6.4. Biên dịch, nạp và vận hành:**
   * Biên dịch & nạp: `pio run -e yolo_uno -t upload`
   * Chạy Gateway: `python gateway/gateway_service.py`
-  * Chạy Local UI: `streamlit run gateway/dashboard_app.py`
+  * Chạy Local UI (FastAPI): `python gateway/web_app.py`
 
 ---
 

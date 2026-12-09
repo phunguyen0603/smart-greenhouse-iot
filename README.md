@@ -10,7 +10,7 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 - Đo đạc thông số thực tế: **Nhiệt độ ($T$)** và **Độ ẩm ($RH$)** qua cảm biến I2C DHT20.
 - Lọc tín hiệu số 2 tầng: **Median Filter (5 mẫu)** khử nhiễu xung gai + **Exponential Moving Average ($\alpha=0.25$)** làm mượt xu hướng (kế thừa LAB 3).
 - **Edge AI (TinyML)** trên ESP32-S3: Nội suy chỉ số **Độ hụt áp suất hơi (VPD - Vapor Pressure Deficit)** và phân loại trạng thái sức khỏe nhà kính (`OPTIMAL`, `HEAT_STRESS_DRY`, `DISEASE_MOLD_RISK`) trong thời gian suy luận chỉ **2.2 us**, độ chính xác **99.00%**.
-- **IoT Gateway PC**: Cầu nối hai chiều MQTT lên nền tảng **CoreIOT**, tích hợp thuật toán AI dự báo xu hướng vi khí hậu trước 1 giờ và giao diện giám sát máy tính cục bộ **Streamlit**.
+- **IoT Gateway PC**: Cầu nối hai chiều MQTT lên nền tảng **CoreIOT**, tích hợp thuật toán AI dự báo xu hướng vi khí hậu trước 1 giờ và giao diện giám sát web cục bộ **FastAPI** (`http://localhost:8080`).
 - **Hạ tầng đám mây CoreIOT**: RuleChain kích hoạt logic điều khiển tự động khi phát hiện rủi ro và gửi thông báo khẩn cấp tức thời về **Telegram Bot**.
 - **Trợ lý chuyên gia AI Gemini (LLM)**: Tư vấn nông nghiệp và phân tích sinh lý cây trồng bằng ngôn ngữ tự nhiên.
 
@@ -27,7 +27,7 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 | | **T07** | Webserver trên thiết bị | ESP32-S3 host trang web HTML5/CSS nội bộ: xem số liệu, chỉnh ngưỡng và điều khiển local | `firmware/master_node/src/webserver_task.cpp` | **1.0** |
 | **IoT Gateway** | **T08** | IoT Gateway trên PC | Script Python cầu nối Serial/MQTT với CoreIOT, phân phối lệnh RPC xuống node | `gateway/gateway_service.py` | **1.0** |
 | | **T09** | AI chạy trên IoT Gateway | Dự báo chuỗi thời gian nhiệt ẩm trước 1 giờ, phát hiện sớm sốc nhiệt và đọng sương | `gateway/gateway_ai.py` | **1.0** |
-| | **T10** | Giao diện giám sát trên Gateway | Dashboard cục bộ bằng Streamlit trên máy tính, biểu đồ thời gian thực, điều khiển offline | `gateway/dashboard_app.py` | **1.0** |
+| | **T10** | Giao diện giám sát trên Gateway | Dashboard web cục bộ bằng FastAPI trên máy tính, biểu đồ thời gian thực, điều khiển offline | `gateway/web_app.py` | **1.0** |
 | | **T15** | Đồng bộ IoT Gateway với CoreIOT | Chuẩn Gateway MQTT API (`v1/gateway/*`) + SQLite Offline Buffer tự đồng bộ bù khi mất mạng | `gateway/gateway_service.py` | **2.0** |
 | **CoreIOT** | **T11** | Template & Dashboard CoreIOT | Thiết kế Dashboard trực tiếp trên CoreIOT: Gauges, biểu đồ lịch sử, thẻ TinyML/VPD, switch RPC | `app.coreiot.io` | **1.0** |
 | | **T12** | RuleChain CoreIOT | Tự động hóa: Nếu TinyML/Nhiệt/Ẩm cảnh báo rủi ro $\implies$ tự động gửi RPC bật quạt | `app.coreiot.io` | **1.0** |
@@ -47,8 +47,6 @@ Assignment/
 ├── .github/
 │   ├── CODEOWNERS                       # Phân quyền sở hữu Master / Slave / Shared trên GitHub
 │   └── pull_request_template.md         # Checklist trước khi merge PR
-├── .streamlit/
-│   └── config.toml                      # Giao diện GREENHOUSE OS (Scandinavian Minimalism)
 ├── ai_training/                         # [T05] Huấn luyện và xuất mô hình TinyML
 │   ├── dataset_generator.py             # Sinh bộ dữ liệu vi khí hậu nhà kính chuẩn VPD
 │   ├── train_tinyml.py                  # Huấn luyện mô hình Keras & xuất model.h sang master_node
@@ -81,8 +79,12 @@ Assignment/
 │   ├── gateway_service.py               # Gateway core: Cầu nối Serial/MQTT + SQLite Sync
 │   ├── greenhouse_db.py                 # SQLite WAL store, event logs, topology & command queue
 │   ├── gateway_ai.py                    # [T09] Thuật toán AI dự báo trước 1 giờ
-│   ├── dashboard_app.py                 # [T10] Giao diện GREENHOUSE OS (Streamlit)
-│   ├── ui/                              # Các module giao diện, biểu đồ Altair & 7 views
+│   ├── web_app.py                       # [T10] Giao diện Web Dashboard GREENHOUSE OS (FastAPI)
+│   ├── zone_resolver.py                 # Logic tổng hợp đa vùng & sensor fusion
+│   ├── config_manager.py                # Đọc/ghi cấu hình gateway/config.yaml & che token
+│   ├── demo_data.py                     # Bộ dữ liệu mẫu cho Demo Mode
+│   ├── constants.py                     # Hằng số capability flags & thông số cây trồng
+│   ├── web/                             # Giao diện frontend tĩnh (HTML, CSS, JS, Charts)
 │   ├── llm_assistant.py                 # [N01] Trợ lý ảo AI Gemini chẩn đoán sức khỏe nhà kính
 │   └── requirements.txt                 # Danh sách thư viện Python
 ├── docker_thingsboard/                  # [N07] Tự triển khai ThingsBoard Local
@@ -90,7 +92,8 @@ Assignment/
 ├── tests/                               # [Chương 4 Báo cáo & QA] Đo đạc và kiểm thử
 │   ├── benchmark_tinyml.py              # Đánh giá Accuracy, Latency, F1-Score
 │   ├── latency_tester.py                # Đo độ trễ MQTT QoS=1 lên CoreIOT
-│   ├── test_greenhouse_os.py            # QA Suite cho SQLite DB, Charts & 7 Streamlit views
+│   ├── test_greenhouse_os.py            # QA Suite cho SQLite DB, zone fusion & RS485
+│   ├── test_web_dashboard.py            # Kiểm thử API & hợp đồng giao diện Web Dashboard FastAPI
 │   ├── test_tinyml_scenarios.py         # Kiểm thử 3 kịch bản vi khí hậu TinyML
 │   └── tinyml_llm_harness.py            # Test harness cho TinyML + Gemini LLM
 ├── docs/                                # Tài liệu, hướng dẫn và khung báo cáo
@@ -157,7 +160,6 @@ pio run -d ./firmware/slave_node -e yolo_uno -t upload
    ```bash
    python gateway/web_app.py
    ```
-   *(Hoặc bản Streamlit cũ: `streamlit run gateway/dashboard_app.py`)*
 
 ### 4.6. Cấu hình CoreIOT (T11, T12, T13) & Đo đạc Chương 4
 1. Đăng nhập vào [app.coreiot.io](https://app.coreiot.io), thiết lập `Greenhouse_Profile`, `Smart Greenhouse RuleChain`, `Notification Center` và `Smart Greenhouse Monitor & Control` Dashboard.

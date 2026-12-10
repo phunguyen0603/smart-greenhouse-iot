@@ -82,11 +82,11 @@ def _load_preferences(store: GreenhouseStore) -> dict[str, Any]:
     active_zone = saved_zone if saved_zone in zone_ids else zone_ids[0]
     saved_crop = store.get_preference("crop_profile", "General Greenhouse")
     crop_profile = saved_crop if saved_crop in CROP_PROFILE_OPTIONS else CROP_PROFILE_OPTIONS[0]
-    refresh_raw = store.get_preference("refresh_sec", "3") or "3"
+    refresh_raw = store.get_preference("refresh_sec", "2") or "2"
     try:
-        refresh_sec = max(2, min(30, int(refresh_raw)))
+        refresh_sec = max(1, min(30, int(refresh_raw)))
     except ValueError:
-        refresh_sec = 3
+        refresh_sec = 2
 
     return {
         "demo_mode": store.get_preference("demo_mode", "0") == "1",
@@ -252,6 +252,13 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
     if os.path.isdir(WEB_DIR):
         app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
+    @app.middleware("http")
+    async def no_cache_static(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache, must-revalidate"
+        return response
+
     @app.get("/", include_in_schema=False)
     def serve_index():
         index_path = os.path.join(WEB_DIR, "index.html")
@@ -392,7 +399,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
         m_fan_spd = int(sys_status.get("master_fan_speed", 100 if m_fan else 0)) if ser_or_demo else (100 if m_fan else 0)
         m_pump = bool(sys_status.get("master_pump_state")) if ser_or_demo else (bool(last_row["pump_state"]) if last_row is not None else False)
         m_lcd = bool(sys_status.get("master_lcd_state", True))
-        m_light = bool(sys_status.get("master_light_state", True)) if ser_or_demo else (bool(last_row["light_state"]) if last_row is not None else True)
+        m_light = bool(sys_status.get("master_light_state", False)) if ser_or_demo else (bool(last_row["light_state"]) if last_row is not None else False)
 
         master_payload = {
             "node_id": "Master-YoloUNO",
@@ -440,6 +447,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                 "fan_speed": int(s.get("fan_speed", 100 if s.get("fan_state") else 0)),
                 "pump_state": bool(s.get("pump_state", 0)),
                 "lcd_state": bool(s.get("lcd_state", 1)),
+                "light_state": bool(s.get("light_state", 0)),
                 "updated_at_ms": int(s.get("updated_at_ms", 0)),
             })
 
@@ -573,7 +581,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             store.set_preference("demo_mode", "1" if req.demo_mode else "0")
 
         if req.refresh_sec is not None:
-            val = max(2, min(30, int(req.refresh_sec)))
+            val = max(1, min(30, int(req.refresh_sec)))
             store.set_preference("refresh_sec", str(val))
 
         if req.operator_name is not None:

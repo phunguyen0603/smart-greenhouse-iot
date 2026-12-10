@@ -132,6 +132,7 @@ class GreenhouseStore:
                     fan_speed INTEGER DEFAULT 0,
                     pump_state INTEGER DEFAULT 0,
                     lcd_state INTEGER DEFAULT 1,
+                    light_state INTEGER DEFAULT 0,
                     rs485_json TEXT DEFAULT '',
                     updated_at_ms INTEGER NOT NULL
                 );
@@ -154,7 +155,7 @@ class GreenhouseStore:
                     master_fan_speed INTEGER DEFAULT 0,
                     master_pump_state INTEGER DEFAULT 0,
                     master_lcd_state INTEGER DEFAULT 1,
-                    master_light_state INTEGER DEFAULT 1,
+                    master_light_state INTEGER DEFAULT 0,
                     master_rs485_json TEXT DEFAULT '',
                     active_source TEXT DEFAULT ''
                 );
@@ -239,6 +240,8 @@ class GreenhouseStore:
                 conn.execute("ALTER TABLE espnow_slaves ADD COLUMN lux REAL DEFAULT 0.0")
             if "co2" not in cols:
                 conn.execute("ALTER TABLE espnow_slaves ADD COLUMN co2 REAL DEFAULT 0.0")
+            if "light_state" not in cols:
+                conn.execute("ALTER TABLE espnow_slaves ADD COLUMN light_state INTEGER DEFAULT 0")
 
             nt_cols = [r["name"] for r in conn.execute("PRAGMA table_info(node_telemetry_history)").fetchall()]
             if "lux" not in nt_cols:
@@ -264,7 +267,7 @@ class GreenhouseStore:
                 ("master_fan_speed", "INTEGER DEFAULT 0"),
                 ("master_pump_state", "INTEGER DEFAULT 0"),
                 ("master_lcd_state", "INTEGER DEFAULT 1"),
-                ("master_light_state", "INTEGER DEFAULT 1"),
+                ("master_light_state", "INTEGER DEFAULT 0"),
                 ("master_rs485_json", "TEXT DEFAULT ''"),
                 ("active_source", "TEXT DEFAULT ''"),
             ]:
@@ -352,7 +355,7 @@ class GreenhouseStore:
                     int(bool(t.get("dew_risk", False))),
                     int(bool(t.get("fan_state", False))),
                     int(bool(t.get("pump_state", False))),
-                    int(bool(t.get("light_state", True))),
+                    int(bool(t.get("light_state", False))),
                 ),
             )
             conn.execute(
@@ -596,6 +599,8 @@ class GreenhouseStore:
                             confirmed = bool(slave.get("pump", False)) == bool(desired)
                         elif target == "lcd":
                             confirmed = bool(slave.get("lcd", True)) == bool(desired)
+                        elif target == "light":
+                            confirmed = bool(slave.get("light", slave.get("light_state", False))) == bool(desired)
                 else:
                     if "SET" in method and "FAN" in method:
                         if isinstance(params, (int, float)) and not isinstance(params, bool):
@@ -609,7 +614,7 @@ class GreenhouseStore:
                     elif "SET" in method and "LCD" in method:
                         confirmed = bool(master_actuators.get("lcd", True)) == bool(params)
                     elif "SET" in method and ("LIGHT" in method or "LED" in method):
-                        confirmed = bool(master_actuators.get("light", True)) == bool(params)
+                        confirmed = bool(master_actuators.get("light", False)) == bool(params)
 
                 if confirmed:
                     conn.execute(
@@ -723,8 +728,8 @@ class GreenhouseStore:
                     """
                     INSERT OR REPLACE INTO espnow_slaves (
                         mac, device_id, online, caps_mask, temperature, humidity,
-                        soil_moisture, lux, co2, fan_state, fan_speed, pump_state, lcd_state, rs485_json, updated_at_ms
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        soil_moisture, lux, co2, fan_state, fan_speed, pump_state, lcd_state, light_state, rs485_json, updated_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         mac,
@@ -740,6 +745,7 @@ class GreenhouseStore:
                         int(s.get("fan_speed", 100 if s.get("fan", False) else 0)),
                         int(bool(s.get("pump", False))),
                         int(bool(s.get("lcd", True))),
+                        int(bool(s.get("light", False))),
                         rs485_json,
                         now_ms,
                     ),
@@ -758,7 +764,7 @@ class GreenhouseStore:
                 r["rs485"] = self._parse_rs485(r.get("rs485_json"))
             return rows
 
-    def update_espnow_slave_state(self, mac, fan=None, fan_speed=None, pump=None, lcd=None):
+    def update_espnow_slave_state(self, mac, fan=None, fan_speed=None, pump=None, lcd=None, light=None):
         with self._lock, self._connect() as conn:
             if fan is not None:
                 conn.execute("UPDATE espnow_slaves SET fan_state = ? WHERE mac = ?", (int(bool(fan)), mac))
@@ -769,6 +775,8 @@ class GreenhouseStore:
                 conn.execute("UPDATE espnow_slaves SET pump_state = ? WHERE mac = ?", (int(bool(pump)), mac))
             if lcd is not None:
                 conn.execute("UPDATE espnow_slaves SET lcd_state = ? WHERE mac = ?", (int(bool(lcd)), mac))
+            if light is not None:
+                conn.execute("UPDATE espnow_slaves SET light_state = ? WHERE mac = ?", (int(bool(light)), mac))
 
     # ---------------- Live System Status ----------------
     def update_system_status(
@@ -789,7 +797,7 @@ class GreenhouseStore:
         master_fan_speed: int = 0,
         master_pump_state: bool = False,
         master_lcd_state: bool = True,
-        master_light_state: bool = True,
+        master_light_state: bool = False,
         master_rs485: dict = None,
         active_source: str = "",
     ):
@@ -852,7 +860,7 @@ class GreenhouseStore:
                     "master_fan_speed": 0,
                     "master_pump_state": False,
                     "master_lcd_state": True,
-                    "master_light_state": True,
+                    "master_light_state": False,
                     "master_rs485": None,
                     "active_source": "",
                 }
@@ -877,7 +885,7 @@ class GreenhouseStore:
                 "master_fan_speed": int(d.get("master_fan_speed", 0)),
                 "master_pump_state": bool(d.get("master_pump_state", 0)),
                 "master_lcd_state": bool(d.get("master_lcd_state", 1)),
-                "master_light_state": bool(d.get("master_light_state", 1)),
+                "master_light_state": bool(d.get("master_light_state", 0)),
                 "master_rs485": self._parse_rs485(d.get("master_rs485_json")),
                 "active_source": d.get("active_source", "") or "",
             }

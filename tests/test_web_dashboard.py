@@ -42,9 +42,12 @@ def test_web_dashboard_routes_and_lifecycle():
         ]:
             assert tab_lbl in html, f"Missing expected UI text: {tab_lbl}"
 
+        assert "/static/app.js?v=4" in html
         assert client.get("/static/styles.css").status_code == 200
         assert client.get("/static/charts.js").status_code == 200
-        assert client.get("/static/app.js").status_code == 200
+        r_app_js = client.get("/static/app.js")
+        assert r_app_js.status_code == 200
+        assert "no-cache" in r_app_js.headers.get("cache-control", "").lower()
 
         # 2. Snapshot on empty live database
         s_empty = client.get("/api/snapshot?hours=6")
@@ -113,7 +116,7 @@ def test_web_dashboard_routes_and_lifecycle():
                 "id": "Slave-01",
                 "mac": "10:20:BA:11:22:33",
                 "online": True,
-                "caps": 1 | CAPABILITY_FLAGS["soil"] | CAPABILITY_FLAGS["fan"] | CAPABILITY_FLAGS["pump"],
+                "caps": 1 | CAPABILITY_FLAGS["soil"] | CAPABILITY_FLAGS["fan"] | CAPABILITY_FLAGS["pump"] | CAPABILITY_FLAGS["grow_light"],
                 "temp": 27.9,
                 "humi": 68.0,
                 "soil": 49.0,
@@ -121,6 +124,7 @@ def test_web_dashboard_routes_and_lifecycle():
                 "fan_speed": 0,
                 "pump": False,
                 "lcd": True,
+                "light": True,
             }
         ])
 
@@ -131,9 +135,29 @@ def test_web_dashboard_routes_and_lifecycle():
         assert d_live["latest"]["has_valid_climate"] is True
         assert abs(d_live["latest"]["temperature"] - 28.4) < 0.05
         assert len(d_live["slaves"]) == 1
+        assert "grow_light" in d_live["slaves"][0]["caps_list"]
+        assert d_live["slaves"][0]["light_state"] is True
 
-        # Control mode AUTO -> EMERGENCY_STOP forces MANUAL
+        # Preferences fast refresh_sec=1
+        assert client.post("/api/preferences", json={"refresh_sec": 1}).status_code == 200
+        assert client.get("/api/snapshot?hours=1").json()["preferences"]["refresh_sec"] == 1
+
+        # Control mode AUTO -> Slave Grow Light command reconciliation & EMERGENCY_STOP forces MANUAL
         assert client.post("/api/control-mode", json={"mode": "AUTO"}).status_code == 200
+        cmd_slave_light = client.post(
+            "/api/command",
+            json={"node_id": "10:20:BA:11:22:33", "method": "SLAVE_CMD", "params": {"mac": "10:20:BA:11:22:33", "target": "light", "state": 1}},
+        )
+        assert cmd_slave_light.status_code == 200
+        light_cmd_id = cmd_slave_light.json()["command_id"]
+        store.pop_pending_commands()
+        store.reconcile_commands(
+            {"fan": True, "fan_speed": 50, "pump": False, "lcd": True, "light": True},
+            [{"mac": "10:20:BA:11:22:33", "online": True, "fan": False, "fan_speed": 0, "pump": False, "lcd": True, "light": True}],
+        )
+        recent_cmds = {c["id"]: c for c in store.get_recent_commands(limit=5)}
+        assert recent_cmds[light_cmd_id]["status"] == "CONFIRMED"
+
         cmd_ok = client.post("/api/command", json={"node_id": "Master", "method": "setStateFAN", "params": 80})
         assert cmd_ok.status_code == 200
         assert cmd_ok.json()["status"] == "PENDING"

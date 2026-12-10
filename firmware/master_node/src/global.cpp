@@ -10,7 +10,7 @@ float glob_vpd = 0.0f;
 float glob_soil_moisture = 0.0f;
 float glob_lux = 0.0f;
 float glob_co2 = 0.0f;
-uint8_t glob_master_caps = 0;
+uint16_t glob_master_caps = 0;
 
 // TinyML inference results
 int glob_ai_state = 0;           // 0: OPTIMAL, 1: HEAT_STRESS_DRY, 2: DISEASE_MOLD_RISK
@@ -22,7 +22,7 @@ bool glob_fan_state = false;
 uint8_t glob_fan_speed = 0;
 bool glob_pump_state = false;
 bool glob_lcd_state = true;
-bool glob_light_state = true;
+bool glob_light_state = false;
 
 // Active Crop Profile
 CropType glob_active_crop = CROP_GENERAL_GREENHOUSE;

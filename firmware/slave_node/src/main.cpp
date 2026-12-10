@@ -23,6 +23,7 @@ void setup() {
 }
 
 void loop() {
+    espnow_slave_process_pending_cmd();
     uint32_t now = millis();
 
     // 1. Nút BOOT: nhấn giữ 3s để hủy ghép đôi và tìm Master mới
@@ -67,5 +68,6 @@ void loop() {
         }
     }
 
-    delay(20);
+    hardware_flush_lcd_if_dirty();
+    delay(5);
 }

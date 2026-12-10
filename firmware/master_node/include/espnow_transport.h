@@ -11,7 +11,7 @@ typedef struct {
     uint8_t mac[6];
     char device_id[16];
     char role[16];             // "Actuator", "Sensor", "Hybrid"
-    uint8_t caps_mask;         // Auto-detected capabilities (CAP_*)
+    uint16_t caps_mask;        // Auto-detected capabilities (CAP_*)
     float temp;                // Slave DHT20 Temperature (°C)
     float humi;                // Slave DHT20 Humidity (%)
     float sensor_val;          // Slave Soil Moisture (%)
@@ -29,6 +29,7 @@ typedef struct {
     uint8_t fan_speed;         // Tốc độ PWM quạt (0-100%)
     bool pump_status;          // Trạng thái máy bơm riêng của node này
     bool lcd_status;           // Trạng thái đèn nền LCD của node này
+    bool light_status;         // Trạng thái đèn Grow Light RGB của node này
     uint8_t lmk[16];           // Session LMK cho mã hóa ESP-NOW
     uint32_t paired_at_ms;     // Thời điểm vừa kết nạp (cho grace period handshake)
     uint32_t last_seen_ms;

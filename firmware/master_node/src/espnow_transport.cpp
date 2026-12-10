@@ -20,6 +20,7 @@ int glob_pending_count = 0;
 
 bool glob_pairing_mode = false;
 uint32_t glob_pairing_end_ms = 0;
+static uint32_t last_slave_cmd_ms = 0;
 
 static bool has_nonzero_lmk(const uint8_t *lmk) {
     for (int i = 0; i < 16; i++) {
@@ -103,6 +104,7 @@ void load_slaves_from_nvs() {
         glob_slaves[i].fan_speed = 0;
         glob_slaves[i].pump_status = false;
         glob_slaves[i].lcd_status = true;
+        glob_slaves[i].light_status = false;
 
         bool enc = has_nonzero_lmk(glob_slaves[i].lmk);
         upsert_peer(glob_slaves[i].mac, glob_slaves[i].lmk, enc);
@@ -195,9 +197,13 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
                 case ENT_LCD:
                     if (it.channel == 0) glob_slaves[idx].lcd_status = (it.value > 0.5f);
                     break;
+                case ENT_LIGHT:
+                    if (it.channel == 0) glob_slaves[idx].light_status = (it.value > 0.5f);
+                    break;
                 default: break;
             }
         }
+        master_trigger_immediate_uplink();
         return;
     }
 
@@ -227,6 +233,7 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             ack_msg.fan_speed = glob_slaves[existing_idx].fan_speed;
             ack_msg.pump = glob_slaves[existing_idx].pump_status;
             ack_msg.lcd = glob_slaves[existing_idx].lcd_status;
+            ack_msg.light = glob_slaves[existing_idx].light_status;
             memcpy(ack_msg.lmk, glob_slaves[existing_idx].lmk, 16);
             ack_msg.timestamp = millis();
 
@@ -260,6 +267,13 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
     if (strncmp(msg.network_id, DEFAULT_NETWORK_ID, sizeof(msg.network_id)) == 0) {
         int idx = find_slave_index(mac);
         if (idx >= 0) {
+            bool state_changed = (glob_slaves[idx].caps_mask != msg.caps_mask) ||
+                                 (glob_slaves[idx].fan_status != msg.fan) ||
+                                 (glob_slaves[idx].fan_speed != msg.fan_speed) ||
+                                 (glob_slaves[idx].pump_status != msg.pump) ||
+                                 (glob_slaves[idx].lcd_status != msg.lcd) ||
+                                 (glob_slaves[idx].light_status != msg.light);
+
             glob_slaves[idx].last_seen_ms = millis();
             glob_slaves[idx].caps_mask = msg.caps_mask;
             glob_slaves[idx].temp = msg.temp;
@@ -279,15 +293,20 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             glob_slaves[idx].fan_speed = msg.fan_speed;
             glob_slaves[idx].pump_status = msg.pump;
             glob_slaves[idx].lcd_status = msg.lcd;
+            glob_slaves[idx].light_status = msg.light;
+
+            if (state_changed || (millis() - last_slave_cmd_ms <= 3000)) {
+                master_trigger_immediate_uplink();
+            }
 
             if (msg.msg_type == MSG_HEARTBEAT || msg.msg_type == MSG_SLAVE_STATUS) {
                 static uint32_t last_hb_print = 0;
                 if (millis() - last_hb_print > 5000) {
                     last_hb_print = millis();
-                    Serial.printf("[ESP-NOW] Heartbeat %s [%s]: Caps=0x%02X T=%.1fC H=%.1f%% Soil=%.0f%% Fan=%d Pump=%d LCD=%d\n",
+                    Serial.printf("[ESP-NOW] Heartbeat %s [%s]: Caps=0x%04X T=%.1fC H=%.1f%% Soil=%.0f%% Fan=%d Pump=%d LCD=%d Light=%d\n",
                                   msg.device_id, mac_str, msg.caps_mask,
                                   msg.temp, msg.humi, msg.soil,
-                                  msg.fan ? 1 : 0, msg.pump ? 1 : 0, msg.lcd ? 1 : 0);
+                                  msg.fan ? 1 : 0, msg.pump ? 1 : 0, msg.lcd ? 1 : 0, msg.light ? 1 : 0);
                 }
             }
         } else {
@@ -345,6 +364,7 @@ bool espnow_accept_slave(const char *mac_str) {
     glob_slaves[idx].fan_speed = 0;
     glob_slaves[idx].pump_status = false;
     glob_slaves[idx].lcd_status = true;
+    glob_slaves[idx].light_status = false;
     glob_slaves[idx].sensor_val = 0.0f;
     memcpy(glob_slaves[idx].lmk, new_lmk, 16);
     glob_slaves[idx].paired_at_ms = millis();
@@ -361,6 +381,7 @@ bool espnow_accept_slave(const char *mac_str) {
     ack_msg.fan = false;
     ack_msg.pump = false;
     ack_msg.lcd = true;
+    ack_msg.light = false;
     memcpy(ack_msg.lmk, new_lmk, 16);
     ack_msg.timestamp = millis();
 
@@ -451,6 +472,9 @@ bool espnow_control_slave(const char *mac_str, const char *target, int state_or_
     } else if (strcmp(target, "lcd") == 0) {
         if (state_or_toggle < 0) glob_slaves[idx].lcd_status = !glob_slaves[idx].lcd_status;
         else glob_slaves[idx].lcd_status = (state_or_toggle != 0);
+    } else if (strcmp(target, "light") == 0) {
+        if (state_or_toggle < 0) glob_slaves[idx].light_status = !glob_slaves[idx].light_status;
+        else glob_slaves[idx].light_status = (state_or_toggle != 0);
     }
 
     // Đóng gói bản tin lệnh riêng biệt gửi tới Node con
@@ -463,15 +487,18 @@ bool espnow_control_slave(const char *mac_str, const char *target, int state_or_
     cmd.fan_speed = glob_slaves[idx].fan_speed;
     cmd.pump = glob_slaves[idx].pump_status;
     cmd.lcd = glob_slaves[idx].lcd_status;
+    cmd.light = glob_slaves[idx].light_status;
     cmd.timestamp = millis();
 
     // Gửi trực tiếp Unicast đến MAC của Node con này
+    last_slave_cmd_ms = millis();
     esp_now_send(target_mac, (uint8_t *)&cmd, sizeof(cmd));
 
-    Serial.printf("[ESP-NOW] Lệnh riêng gửi tới %s [%s]: Quạt=%s | Bơm=%s\n",
+    Serial.printf("[ESP-NOW] Lệnh riêng gửi tới %s [%s]: Quạt=%s | Bơm=%s | Đèn=%s\n",
                   glob_slaves[idx].device_id, mac_str,
                   glob_slaves[idx].fan_status ? "ON" : "OFF",
-                  glob_slaves[idx].pump_status ? "ON" : "OFF");
+                  glob_slaves[idx].pump_status ? "ON" : "OFF",
+                  glob_slaves[idx].light_status ? "ON" : "OFF");
     return true;
 }
 
@@ -544,6 +571,7 @@ bool espnow_send_mesh_command(const char *target, int state_or_val) {
         if (strcmp(target, "all_off") == 0) {
             espnow_control_slave(mac_str, "fan", 0);
             espnow_control_slave(mac_str, "pump", 0);
+            espnow_control_slave(mac_str, "light", 0);
         } else {
             espnow_control_slave(mac_str, target, state_or_val);
         }
@@ -576,6 +604,7 @@ void espnow_send_command(bool fan, bool pump) {
     msg.fan_speed = (fan && glob_fan_speed > 0 && glob_fan_speed <= 100) ? glob_fan_speed : (fan ? 100 : 0);
     msg.pump = pump;
     msg.lcd = glob_lcd_state;
+    msg.light = glob_light_state;
     msg.caps_mask = glob_master_caps;
     msg.soil = glob_soil_moisture;
     msg.timestamp = millis();

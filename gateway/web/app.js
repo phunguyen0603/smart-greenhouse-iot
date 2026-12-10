@@ -22,6 +22,11 @@
     settingsLoaded: false,
     irrigationLoaded: false,
     alertsLoaded: false,
+    fastPollUntil: 0,
+    pendingCommandIds: new Set(),
+    refreshInFlight: false,
+    refreshQueued: false,
+    expandedControlNodes: {},
   };
 
   // ---------------- Utilities ----------------
@@ -142,7 +147,7 @@
 
   async function sendCommand(nodeId, method, params, label, switchManual) {
     try {
-      await apiJson("/api/command", {
+      const res = await apiJson("/api/command", {
         method: "POST",
         body: JSON.stringify({
           node_id: nodeId,
@@ -151,11 +156,15 @@
           switch_manual: Boolean(switchManual),
         }),
       });
+      if (res && res.command_id !== undefined && res.command_id !== null) {
+        state.pendingCommandIds.add(Number(res.command_id));
+      }
+      state.fastPollUntil = Date.now() + 4000;
       showToast(`Đã gửi lệnh ${label} — đang chờ thiết bị xác nhận.`);
-      await refreshSnapshot();
+      setTimeout(() => refreshSnapshot(true), 120);
     } catch (err) {
       showToast(err.message || "Không thể gửi lệnh điều khiển.", "danger");
-      await refreshSnapshot();
+      await refreshSnapshot(true);
     }
   }
 
@@ -166,7 +175,7 @@
         body: JSON.stringify({ mode }),
       });
       showToast(mode === "AUTO" ? "Đã bật chế độ TỰ ĐỘNG (AI & Quy tắc tưới)." : "Đã chuyển sang chế độ THỦ CÔNG.");
-      await refreshSnapshot();
+      await refreshSnapshot(true);
     } catch (err) {
       showToast(err.message, "danger");
     }
@@ -179,7 +188,7 @@
         body: JSON.stringify(payload),
       });
       if (toastMsg) showToast(toastMsg);
-      await refreshSnapshot();
+      await refreshSnapshot(true);
     } catch (err) {
       showToast(err.message, "danger");
     }
@@ -289,7 +298,7 @@
       $("kpi-soil-source").textContent = "Không phát hiện cảm biến đất";
     }
 
-    // Secondary extended sensors (Lux, CO2, RS485 NPK/EC/pH)
+    // Secondary extended sensors (Lux, CO2, RS485 Air/Soil NPK/EC/pH)
     const extItems = [];
     if (typeof latest.lux === "number") {
       extItems.push(`<div class="ext-item">Ánh sáng: <strong>${latest.lux.toFixed(0)} lux</strong></div>`);
@@ -299,13 +308,14 @@
     }
     (latest.all_rs485 || []).forEach(({ host, probe }) => {
       if (!probe) return;
-      const pName = probe.name || probe.type_name || "RS485";
-      const ec = probe.ec !== undefined ? ` · EC ${Number(probe.ec).toFixed(0)} µS/cm` : "";
-      const ph = probe.ph !== undefined ? ` · pH ${Number(probe.ph).toFixed(1)}` : "";
-      const npk =
-        probe.n !== undefined ? ` · NPK ${Number(probe.n).toFixed(0)}-${Number(probe.p).toFixed(0)}-${Number(probe.k).toFixed(0)}` : "";
+      const meta = formatRs485LabelAndMetrics(probe);
+      const ec = meta.hasEcPh ? ` · EC ${Number(probe.ec || 0).toFixed(0)} µS/cm` : "";
+      const ph = meta.hasEcPh ? ` · pH ${Number(probe.ph || 0).toFixed(1)}` : "";
+      const npk = meta.hasNpk
+        ? ` · NPK ${Number(probe.n || 0).toFixed(0)}-${Number(probe.p || 0).toFixed(0)}-${Number(probe.k || 0).toFixed(0)}`
+        : "";
       extItems.push(
-        `<div class="ext-item">${esc(pName)} (${esc(host)}): <strong>${Number(probe.temp || 0).toFixed(1)}°C / ${Number(probe.moist || 0).toFixed(1)}%</strong>${esc(ec + ph + npk)}</div>`
+        `<div class="ext-item">${esc(meta.label)} (${esc(host)}): <strong>${Number(probe.temp || 0).toFixed(1)}°C / ${Number(probe.moist || 0).toFixed(1)}%</strong>${esc(ec + ph + npk)}</div>`
       );
     });
 
@@ -314,16 +324,39 @@
     extRow.innerHTML = extItems.join("");
   }
 
+  function formatRs485LabelAndMetrics(probe) {
+    const tId = Number(probe.type || 0);
+    const rawName = String(probe.name || probe.type_name || "");
+    const isAir = probe.role === "air" || tId === 4 || /air/i.test(rawName);
+    const label = isAir ? "Nhiệt/Ẩm không khí RS485" : rawName || "RS485";
+    const hasEcPh = !isAir && (tId === 1 || tId === 2 || Number(probe.ec || 0) > 0 || Number(probe.ph || 0) > 0.1);
+    const hasNpk = !isAir && (tId === 1 || Number(probe.n || 0) > 0 || Number(probe.p || 0) > 0 || Number(probe.k || 0) > 0);
+    return { isAir, label, hasEcPh, hasNpk };
+  }
+
   function renderDeviceControlCard(node, isMaster, demoMode, isAuto) {
     const caps = new Set(node.caps_list || []);
     const online = Boolean(node.online);
     const lockAct = demoMode || isAuto || (!isMaster && !online);
     const lockLightLcd = demoMode || (!isMaster && !online);
+    const nodeKey = isMaster ? "Master-YoloUNO" : node.mac;
+    const showAllPorts = Boolean(state.expandedControlNodes[nodeKey]);
 
-    const hasFan = isMaster ? caps.has("fan") || node.caps_mask === 0 : caps.has("fan");
-    const hasPump = isMaster ? caps.has("pump") || node.caps_mask === 0 : caps.has("pump");
-    const hasLight = isMaster;
+    const hasFan = isMaster
+      ? caps.has("fan") || node.caps_mask === 0 || showAllPorts
+      : caps.has("fan") || Boolean(node.fan_state) || showAllPorts;
+    const hasPump = isMaster
+      ? caps.has("pump") || node.caps_mask === 0 || showAllPorts
+      : caps.has("pump") || Boolean(node.pump_state) || showAllPorts;
+    const hasLight = isMaster || online || caps.has("grow_light") || Boolean(node.light_state) || showAllPorts;
     const hasLcd = caps.has("lcd");
+    const missingOptionalPorts = isMaster
+      ? !caps.has("fan") || !caps.has("pump")
+      : online && (!caps.has("fan") || !caps.has("pump"));
+    const portToggleBtn =
+      missingOptionalPorts || showAllPorts
+        ? `<button type="button" class="btn btn-sm" data-toggle-ports="${esc(nodeKey)}">${showAllPorts ? "Thu gọn cổng" : "Hiện đủ cổng D3/D5/D7"}</button>`
+        : "";
 
     const sliderKey = isMaster ? "master_fan" : `slave_${node.mac}_fan`;
     const curFanSpd =
@@ -375,12 +408,12 @@
       rowsHtml += `
         <div class="actuator-row">
           <div class="actuator-info">
-            <span class="actuator-label">Đèn quang hợp</span>
+            <span class="actuator-label">Đèn quang hợp (RGB · D7)</span>
             <span class="pill ${node.light_state ? "pill-ok" : "pill-muted"}">${node.light_state ? "ĐANG BẬT" : "ĐANG TẮT"}</span>
           </div>
           <div class="actuator-controls">
-            <button type="button" class="btn btn-sm" data-cmd="1" data-node="Master" data-method="setStateLED" data-kind="light" data-val="1" ${lockLightLcd ? "disabled" : ""}>Bật đèn</button>
-            <button type="button" class="btn btn-sm" data-cmd="1" data-node="Master" data-method="setStateLED" data-kind="light" data-val="0" ${lockLightLcd ? "disabled" : ""}>Tắt đèn</button>
+            <button type="button" class="btn btn-sm" data-cmd="1" data-node="${esc(isMaster ? "Master" : node.mac)}" data-method="${isMaster ? "setStateLED" : "SLAVE_CMD"}" data-kind="light" data-val="1" ${lockLightLcd ? "disabled" : ""}>Bật đèn</button>
+            <button type="button" class="btn btn-sm" data-cmd="1" data-node="${esc(isMaster ? "Master" : node.mac)}" data-method="${isMaster ? "setStateLED" : "SLAVE_CMD"}" data-kind="light" data-val="0" ${lockLightLcd ? "disabled" : ""}>Tắt đèn</button>
           </div>
         </div>`;
     }
@@ -418,7 +451,10 @@
               ${metricBits.length ? ` · <span class="mono">${esc(metricBits.join(" | "))}</span>` : ""}
             </div>
           </div>
-          <span class="pill ${online ? "pill-ok" : "pill-danger"}">${online ? "Trực tuyến" : "Mất kết nối"}</span>
+          <div class="toolbar-group">
+            ${portToggleBtn}
+            <span class="pill ${online ? "pill-ok" : "pill-danger"}">${online ? "Trực tuyến" : "Mất kết nối"}</span>
+          </div>
         </div>
         <div class="actuator-list">${rowsHtml}</div>
       </article>`;
@@ -448,6 +484,7 @@
       isAuto,
       master: snap.master,
       slaves: displaySlaves,
+      expanded: state.expandedControlNodes,
     });
 
     const grid = $("device-controls-grid");
@@ -563,11 +600,14 @@
           if (typeof n.co2 === "number") extParts.push(`CO2: ${n.co2.toFixed(0)} ppm`);
           if (n.rs485) {
             const r = n.rs485;
-            const rLbl = r.name || r.type_name || "RS485";
-            if (r.ec !== undefined || r.ph !== undefined) {
-              extParts.push(`${rLbl} (EC:${Number(r.ec || 0).toFixed(0)}, pH:${Number(r.ph || 0).toFixed(1)}, NPK:${Number(r.n || 0)}-${Number(r.p || 0)}-${Number(r.k || 0)})`);
+            const meta = formatRs485LabelAndMetrics(r);
+            const parts = [];
+            if (meta.hasEcPh) parts.push(`EC:${Number(r.ec || 0).toFixed(0)}`, `pH:${Number(r.ph || 0).toFixed(1)}`);
+            if (meta.hasNpk) parts.push(`NPK:${Number(r.n || 0)}-${Number(r.p || 0)}-${Number(r.k || 0)}`);
+            if (parts.length) {
+              extParts.push(`${meta.label} (${parts.join(", ")})`);
             } else {
-              extParts.push(`${rLbl}: ${Number(r.temp || 0).toFixed(1)}°C / ${Number(r.moist || 0).toFixed(1)}%`);
+              extParts.push(`${meta.label}: ${Number(r.temp || 0).toFixed(1)}°C / ${Number(r.moist || 0).toFixed(1)}%`);
             }
           }
 
@@ -864,7 +904,7 @@
       if (forceFields || !isFocusedInside($("form-preferences"))) {
         const p = data.preferences || {};
         $("pref-operator").value = p.operator_name || "Kỹ sư vận hành";
-        $("pref-refresh").value = String(p.refresh_sec || 3);
+        $("pref-refresh").value = String(p.refresh_sec || 2);
         $("pref-demo-mode").checked = Boolean(p.demo_mode);
       }
 
@@ -908,7 +948,12 @@
 
   // ---------------- Polling Loop ----------------
 
-  async function refreshSnapshot() {
+  async function refreshSnapshot(force) {
+    if (state.refreshInFlight) {
+      if (force) state.refreshQueued = true;
+      return;
+    }
+    state.refreshInFlight = true;
     try {
       const zoneSel = $("nav-zone-select");
       const reqZone = zoneSel && zoneSel.value ? zoneSel.value : "";
@@ -917,6 +962,21 @@
 
       const snap = await apiJson(`/api/snapshot?${qs.toString()}`);
       state.snapshot = snap;
+
+      const cmdMap = new Map((snap.commands || []).map((c) => [Number(c.id), String(c.status || "").toUpperCase()]));
+      for (const cid of Array.from(state.pendingCommandIds)) {
+        const st = cmdMap.get(cid);
+        if (st && st !== "PENDING" && st !== "SENT") {
+          state.pendingCommandIds.delete(cid);
+        }
+      }
+      const hasActiveCmd = (snap.commands || []).some((c) => {
+        const st = String(c.status || "").toUpperCase();
+        return st === "PENDING" || st === "SENT";
+      });
+      if (!hasActiveCmd && state.pendingCommandIds.size === 0 && state.fastPollUntil > Date.now()) {
+        state.fastPollUntil = 0;
+      }
 
       renderTopBarAndBanners(snap);
       renderOverviewKPIs(snap);
@@ -944,16 +1004,23 @@
         }
         renderZonesTable(snap.zones || []);
       }
-      scheduleNextPoll((snap.preferences && snap.preferences.refresh_sec) || 3);
+      scheduleNextPoll((snap.preferences && snap.preferences.refresh_sec) || 2, hasActiveCmd);
     } catch (_) {
-      scheduleNextPoll(4);
+      scheduleNextPoll(4, false);
+    } finally {
+      state.refreshInFlight = false;
+      if (state.refreshQueued) {
+        state.refreshQueued = false;
+        setTimeout(() => refreshSnapshot(false), 50);
+      }
     }
   }
 
-  function scheduleNextPoll(sec) {
+  function scheduleNextPoll(sec, hasActiveCmd) {
     if (state.pollTimer) clearTimeout(state.pollTimer);
-    const delayMs = Math.max(2000, Number(sec || 3) * 1000);
-    state.pollTimer = setTimeout(refreshSnapshot, delayMs);
+    const inBurst = Boolean(hasActiveCmd) || state.pendingCommandIds.size > 0 || Date.now() < state.fastPollUntil;
+    const delayMs = inBurst ? 200 : Math.max(1000, Number(sec || 2) * 1000);
+    state.pollTimer = setTimeout(() => refreshSnapshot(false), delayMs);
   }
 
   // ---------------- Event Wiring ----------------
@@ -1050,6 +1117,15 @@
     });
 
     document.addEventListener("click", (e) => {
+      // Toggle optional manual Grove ports on device card
+      const portBtn = e.target.closest("button[data-toggle-ports]");
+      if (portBtn) {
+        const nk = portBtn.dataset.togglePorts;
+        state.expandedControlNodes[nk] = !state.expandedControlNodes[nk];
+        if (state.snapshot) renderOverviewControls(state.snapshot);
+        return;
+      }
+
       // Fan Apply button
       const fanBtn = e.target.closest("button[data-cmd-fan]");
       if (fanBtn) {

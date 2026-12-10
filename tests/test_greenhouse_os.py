@@ -57,20 +57,22 @@ def test_store_lifecycle():
 
         # 2. Honest Command Lifecycle: PENDING -> SENT -> CONFIRMED / TIMEOUT / FAILED
         cmd_ok = store.enqueue_command("AA:BB:CC:11:22:33", "SLAVE_CMD", {"mac": "AA:BB:CC:11:22:33", "target": "fan", "state": 60})
+        cmd_slave_light = store.enqueue_command("AA:BB:CC:11:22:33", "SLAVE_CMD", {"mac": "AA:BB:CC:11:22:33", "target": "light", "state": 1})
         cmd_master_pwm = store.enqueue_command("Master", "setStateFAN", 70)
         cmd_master_lcd = store.enqueue_command("Master", "setStateLCD", False)
         cmd_fail = store.enqueue_command("Master", "setStatePUMP", True)
         popped = store.pop_pending_commands()
-        assert len(popped) == 4
+        assert len(popped) == 5
 
         store.mark_command_status(cmd_fail, "FAILED", "USB Serial disconnected")
         store.reconcile_commands(
             {"fan": True, "fan_speed": 70, "pump": False, "lcd": False, "light": True},
-            [{"mac": "AA:BB:CC:11:22:33", "online": True, "fan": True, "fan_speed": 60, "pump": False, "lcd": True}],
+            [{"mac": "AA:BB:CC:11:22:33", "online": True, "fan": True, "fan_speed": 60, "pump": False, "lcd": True, "light": True}],
             timeout_ms=5000,
         )
         recent = {r["id"]: r for r in store.get_recent_commands(limit=10)}
         assert recent[cmd_ok]["status"] == "CONFIRMED"
+        assert recent[cmd_slave_light]["status"] == "CONFIRMED"
         assert recent[cmd_master_pwm]["status"] == "CONFIRMED"
         assert recent[cmd_master_lcd]["status"] == "CONFIRMED"
         assert recent[cmd_fail]["status"] == "FAILED"
@@ -414,9 +416,160 @@ def test_zones_ext_i2c_rs485_role_and_estop():
     print("[PASS] test_zones_ext_i2c_rs485_role_and_estop")
 
 
+def test_gateway_serial_line_processing():
+    import json
+    import gateway_service
+
+    tmp_dir = tempfile.mkdtemp(prefix="gh_serial_test_")
+    orig_store = gateway_service.store
+    orig_ready = gateway_service.serial_ready_data
+    orig_slaves = list(gateway_service.latest_slaves_info)
+    orig_act = dict(gateway_service.actuator_state)
+    orig_data = dict(gateway_service.latest_data)
+
+    try:
+        db_path = os.path.join(tmp_dir, "serial_test.db")
+        gateway_service.store = GreenhouseStore(db_path)
+        gateway_service.serial_ready_data = False
+
+        # 1. Interleaved / corrupt JSON line must fail gracefully and return False
+        assert gateway_service._process_serial_line('{"temp":25.0[ESP-NOW] Heartbeat}\n') is False
+        assert gateway_service._process_serial_line("plain debug line") is False
+
+        # 2. Valid JSON line updates Master actuators (light=False) and Slave state
+        pkt = {
+            "temp": 27.4,
+            "humidity": 65.2,
+            "delta_temp": 0.1,
+            "delta_humi": -0.2,
+            "vpd": 1.27,
+            "soil": 48.5,
+            "master_caps": 1 | 4 | 8 | 256,
+            "ai_state": 0,
+            "ai_state_str": "OPTIMAL",
+            "ai_conf": 0.99,
+            "infer_us": 120,
+            "fan": False,
+            "fan_speed": 0,
+            "pump": False,
+            "lcd": True,
+            "light": False,
+            "slaves": 1,
+            "slaves_info": [
+                {
+                    "id": "Slave-16E8",
+                    "mac": "A4:CB:8F:F1:16:E8",
+                    "online": True,
+                    "caps": 4 | 8 | 256,
+                    "temp": 0.0,
+                    "humi": 0.0,
+                    "soil": 0.0,
+                    "fan": True,
+                    "fan_speed": 100,
+                    "pump": False,
+                    "lcd": True,
+                    "light": True,
+                }
+            ],
+        }
+        assert gateway_service._process_serial_line(json.dumps(pkt) + "\n") is True
+        assert gateway_service.serial_ready_data is True
+        assert gateway_service.actuator_state["light"] is False
+        assert len(gateway_service.latest_slaves_info) == 1
+        slaves = gateway_service.store.get_espnow_slaves()
+        assert len(slaves) == 1
+        assert slaves[0]["fan_state"] == 1 and slaves[0]["fan_speed"] == 100
+        assert slaves[0]["light_state"] == 1
+    finally:
+        gateway_service.store = orig_store
+        gateway_service.serial_ready_data = orig_ready
+        gateway_service.latest_slaves_info = orig_slaves
+        gateway_service.actuator_state.clear()
+        gateway_service.actuator_state.update(orig_act)
+        gateway_service.latest_data.clear()
+        gateway_service.latest_data.update(orig_data)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    print("[PASS] test_gateway_serial_line_processing")
+
+
+def test_rs485_air_auto_classification():
+    import pandas as pd
+
+    tmp_dir = tempfile.mkdtemp(prefix="gh_rs485_air_")
+    try:
+        db_path = os.path.join(tmp_dir, "rs485_air.db")
+        store = GreenhouseStore(db_path)
+        probe = {
+            "detected": True,
+            "type": 3,
+            "name": "Soil 2-in-1 (Temp/Moist)",
+            "temp": 28.3,
+            "moist": 44.4,
+            "ec": 0,
+            "ph": 0.0,
+            "n": 0,
+            "p": 0,
+            "k": 0,
+        }
+        assert rs485_is_air(probe, role_pref="auto", has_dht=False) is True
+        assert rs485_is_soil(probe, role_pref="auto", has_dht=False) is False
+        assert rs485_is_air(probe, role_pref="auto", has_dht=True) is False
+        assert rs485_is_soil(probe, role_pref="auto", has_dht=True) is True
+
+        store.update_system_status(
+            serial_connected=True,
+            serial_ready=True,
+            serial_port="COM11",
+            mqtt_connected=True,
+            coreiot_broker="app.coreiot.io:1883",
+            coreiot_mode="DIRECT_DEVICE",
+            require_hardware=True,
+            master_caps=0,
+            master_soil=0.0,
+        )
+        store.sync_espnow_slaves([
+            {
+                "id": "Slave-16E8",
+                "mac": "A4:CB:8F:F1:16:E8",
+                "online": True,
+                "caps": 4 | 8 | 32,
+                "temp": 0.0,
+                "humi": 0.0,
+                "soil": 0.0,
+                "fan": False,
+                "fan_speed": 0,
+                "pump": False,
+                "lcd": True,
+                "light": False,
+                "rs485": probe,
+            }
+        ])
+        z_air = resolve_ui_zone_state(
+            store,
+            pd.DataFrame(),
+            False,
+            store.get_system_status(stale_ms=10000),
+            store.get_espnow_slaves(),
+            demo_mode=False,
+            fusion_mode="auto",
+        )
+        assert z_air["has_valid_climate"] is True
+        assert abs(float(z_air["df"].iloc[-1]["temperature"]) - 28.3) < 0.05
+        assert abs(float(z_air["df"].iloc[-1]["humidity"]) - 44.4) < 0.05
+        assert float(z_air["df"].iloc[-1]["vpd"]) > 0.5
+        assert z_air["soil_avg"] is None
+        assert len(z_air["all_rs485"]) == 1
+        assert z_air["all_rs485"][0][1]["role"] == "air"
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    print("[PASS] test_rs485_air_auto_classification")
+
+
 if __name__ == "__main__":
     test_store_lifecycle()
     test_config_and_demo_data()
     test_multinode_slave_fusion_and_rs485()
     test_zones_ext_i2c_rs485_role_and_estop()
+    test_gateway_serial_line_processing()
+    test_rs485_air_auto_classification()
     print("ALL_GREENHOUSE_OS_QA_PASSED")

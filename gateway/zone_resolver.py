@@ -17,7 +17,19 @@ def calc_vpd_kpa(temp_c: float, humi_pct: float) -> float:
     return max(0.0, svp * (1.0 - humi_pct / 100.0))
 
 
-def rs485_is_air(rs485_obj, role_pref: str = "auto") -> bool:
+def _rs485_has_soil_chemistry(rs485_obj) -> bool:
+    if not isinstance(rs485_obj, dict):
+        return False
+    return (
+        float(rs485_obj.get("ec") or 0.0) > 0.0
+        or float(rs485_obj.get("ph") or 0.0) > 0.1
+        or int(rs485_obj.get("n") or 0) > 0
+        or int(rs485_obj.get("p") or 0) > 0
+        or int(rs485_obj.get("k") or 0) > 0
+    )
+
+
+def rs485_is_air(rs485_obj, role_pref: str = "auto", has_dht: bool = False) -> bool:
     if not isinstance(rs485_obj, dict):
         return False
     detected = bool(rs485_obj.get("detected", False)) or int(rs485_obj.get("type", 0) or 0) > 0
@@ -29,16 +41,22 @@ def rs485_is_air(rs485_obj, role_pref: str = "auto") -> bool:
         return False
     if role_pref == "air" and t_id in (3, 4):
         return True
-    return ("air" in name) or (t_id == 4)
+    if ("air" in name) or (t_id == 4):
+        return True
+    # Older firmware classified 2-register RS485 Air Temp/Humi probes as type=3;
+    # treat them as Air climate when EC/pH/NPK are absent and no DHT20 is attached.
+    if role_pref == "auto" and t_id == 3 and not has_dht and not _rs485_has_soil_chemistry(rs485_obj):
+        return True
+    return False
 
 
-def rs485_is_soil(rs485_obj, role_pref: str = "auto") -> bool:
+def rs485_is_soil(rs485_obj, role_pref: str = "auto", has_dht: bool = False) -> bool:
     if not isinstance(rs485_obj, dict):
         return False
     detected = bool(rs485_obj.get("detected", False)) or int(rs485_obj.get("type", 0) or 0) > 0
     if not detected:
         return False
-    if rs485_is_air(rs485_obj, role_pref=role_pref):
+    if rs485_is_air(rs485_obj, role_pref=role_pref, has_dht=has_dht):
         return False
     t_id = int(rs485_obj.get("type", 0) or 0)
     name = str(rs485_obj.get("name") or rs485_obj.get("type_name") or "").lower()
@@ -240,7 +258,7 @@ def resolve_zone_state(
         m_has_dht = bool(m_caps & CAPABILITY_FLAGS["dht20"])
         if m_caps & CAPABILITY_FLAGS["soil"]:
             m_soil = float(sys_status.get("master_soil", 0.0))
-        elif rs485_is_soil(m_rs485, role_pref):
+        elif rs485_is_soil(m_rs485, role_pref, has_dht=m_has_dht):
             m_soil = float(m_rs485.get("moist", 0.0))
         else:
             m_soil = None
@@ -264,7 +282,7 @@ def resolve_zone_state(
         m_humi = float(df.iloc[-1]["humidity"])
         m_vpd = float(df.iloc[-1]["vpd"])
     elif m_online:
-        if rs485_is_air(m_rs485, role_pref) and not m_has_dht and float(m_rs485.get("temp", 0.0)) >= 5.0:
+        if rs485_is_air(m_rs485, role_pref, has_dht=m_has_dht) and not m_has_dht and float(m_rs485.get("temp", 0.0)) >= 5.0 and float(m_rs485.get("moist", 0.0)) >= 5.0:
             m_temp = float(m_rs485["temp"])
             m_humi = float(m_rs485["moist"])
             m_vpd = round(calc_vpd_kpa(m_temp, m_humi), 3)
@@ -278,6 +296,11 @@ def resolve_zone_state(
             m_vpd = float(df.iloc[-1]["vpd"])
 
     m_zone = zone_map.get("Master-YoloUNO") or (zone_map.get(m_snap["node_id"]) if m_snap else None) or "ZONE_A"
+    m_rs_out = (
+        {**m_rs485, "role": "air" if rs485_is_air(m_rs485, role_pref, has_dht=m_has_dht) else "soil"}
+        if (m_online and isinstance(m_rs485, dict))
+        else None
+    )
     all_node_summaries.append({
         "node_id": "Master-YoloUNO",
         "device_id": "Master-YoloUNO",
@@ -291,31 +314,37 @@ def resolve_zone_state(
         "soil": m_soil if m_online else None,
         "lux": m_lux if m_online else None,
         "co2": m_co2 if m_online else None,
-        "rs485": m_rs485 if m_online else None,
+        "rs485": m_rs_out,
     })
 
     for s in slaves or []:
         s_on = bool(s.get("online"))
         s_caps = int(s.get("caps_mask", 0))
         s_rs = s.get("rs485")
+        t_raw = float(s.get("temperature", 0.0))
+        h_raw = float(s.get("humidity", 0.0))
+        s_has_dht = bool(s_caps & CAPABILITY_FLAGS["dht20"]) and t_raw >= 5.0 and h_raw >= 5.0
         st_v, sh_v, sv_v = None, None, None
         if s_on:
-            t_raw = float(s.get("temperature", 0.0))
-            h_raw = float(s.get("humidity", 0.0))
-            if (s_caps & CAPABILITY_FLAGS["dht20"]) and t_raw >= 5.0 and h_raw >= 5.0:
+            if s_has_dht:
                 st_v, sh_v = t_raw, h_raw
                 sv_v = round(calc_vpd_kpa(st_v, sh_v), 3)
-            elif rs485_is_air(s_rs, role_pref) and float(s_rs.get("temp", 0.0)) >= 5.0:
+            elif rs485_is_air(s_rs, role_pref, has_dht=s_has_dht) and float(s_rs.get("temp", 0.0)) >= 5.0 and float(s_rs.get("moist", 0.0)) >= 5.0:
                 st_v, sh_v = float(s_rs["temp"]), float(s_rs["moist"])
                 sv_v = round(calc_vpd_kpa(st_v, sh_v), 3)
         if s_on and (s_caps & CAPABILITY_FLAGS["soil"]):
             s_soil = float(s.get("soil_moisture", 0.0))
-        elif s_on and rs485_is_soil(s_rs, role_pref):
+        elif s_on and rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht):
             s_soil = float(s_rs.get("moist", 0.0))
         else:
             s_soil = None
         s_lux = float(s.get("lux", 0.0)) if (s_on and (s_caps & CAPABILITY_FLAGS["light_lux"])) else None
         s_co2 = float(s.get("co2", 0.0)) if (s_on and (s_caps & CAPABILITY_FLAGS["co2"]) and float(s.get("co2", 0.0)) > 0) else None
+        s_rs_out = (
+            {**s_rs, "role": "air" if rs485_is_air(s_rs, role_pref, has_dht=s_has_dht) else "soil"}
+            if (s_on and isinstance(s_rs, dict))
+            else None
+        )
         all_node_summaries.append({
             "node_id": s["mac"],
             "device_id": s.get("device_id") or s["mac"],
@@ -329,7 +358,7 @@ def resolve_zone_state(
             "soil": s_soil,
             "lux": s_lux,
             "co2": s_co2,
-            "rs485": s_rs if s_on else None,
+            "rs485": s_rs_out,
             "updated_at_ms": int(s.get("updated_at_ms", 0)),
         })
 

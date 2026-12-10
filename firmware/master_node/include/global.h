@@ -37,7 +37,7 @@ extern float glob_vpd;
 extern float glob_soil_moisture;
 extern float glob_lux;
 extern float glob_co2;
-extern uint8_t glob_master_caps;
+extern uint16_t glob_master_caps;
 
 // TinyML inference results
 extern int glob_ai_state;      // 0: OPTIMAL, 1: HEAT_STRESS_DRY, 2: DISEASE_MOLD_RISK
@@ -66,5 +66,6 @@ void master_apply_fan_pwm(uint8_t speed_pct);
 void master_apply_pump(bool turn_on);
 void master_apply_lcd(bool turn_on);
 void master_apply_light(bool turn_on);
+void master_trigger_immediate_uplink();
 
 #endif // __GLOBAL_H__

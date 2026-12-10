@@ -18,6 +18,25 @@ static uint8_t active_wifi_channel = 1;
 static bool is_paired = false;
 static uint32_t last_master_ping_ms = 0;
 
+typedef struct {
+    bool valid;
+    uint8_t fan_speed;
+    bool pump;
+    bool lcd;
+    bool light;
+    bool send_heartbeat;
+} PendingActuatorCmd;
+
+typedef struct {
+    bool valid;
+    uint8_t count;
+    struct_entity_item items[MAX_TLV_ENTITIES];
+} PendingEntityCmd;
+
+static portMUX_TYPE cmd_mux = portMUX_INITIALIZER_UNLOCKED;
+static PendingActuatorCmd pending_act_cmd = {};
+static PendingEntityCmd pending_ent_cmd = {};
+
 static bool has_nonzero_key(const uint8_t *k) {
     for (int i = 0; i < 16; i++) {
         if (k[i] != 0) return true;
@@ -56,11 +75,13 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
         if (is_target && is_valid_src && tlv.entity_count <= MAX_TLV_ENTITIES &&
             len >= tlv_hdr_sz + (int)(tlv.entity_count * sizeof(struct_entity_item))) {
             last_master_ping_ms = millis();
+            portENTER_CRITICAL(&cmd_mux);
+            pending_ent_cmd.valid = true;
+            pending_ent_cmd.count = tlv.entity_count;
             for (uint8_t i = 0; i < tlv.entity_count; i++) {
-                hardware_apply_entity(tlv.items[i].entity_type, tlv.items[i].channel, tlv.items[i].value);
+                pending_ent_cmd.items[i] = tlv.items[i];
             }
-            hardware_update_lcd();
-            espnow_slave_send_heartbeat();
+            portEXIT_CRITICAL(&cmd_mux);
         }
         return;
     }
@@ -92,7 +113,14 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
         register_peer_enc(master_mac, master_lmk, enc);
 
         uint8_t fan_spd = msg.fan ? (msg.fan_speed > 0 && msg.fan_speed <= 100 ? msg.fan_speed : 100) : 0;
-        hardware_apply_actuators(fan_spd, msg.pump, msg.lcd);
+        portENTER_CRITICAL(&cmd_mux);
+        pending_act_cmd.valid = true;
+        pending_act_cmd.fan_speed = fan_spd;
+        pending_act_cmd.pump = msg.pump;
+        pending_act_cmd.lcd = msg.lcd;
+        pending_act_cmd.light = msg.light;
+        pending_act_cmd.send_heartbeat = false;
+        portEXIT_CRITICAL(&cmd_mux);
         last_master_ping_ms = millis();
 
         Serial.printf("[Slave] GHÉP ĐÔI THÀNH CÔNG VỚI MASTER %02X:%02X:%02X:%02X:%02X:%02X (%s)\n",
@@ -118,13 +146,14 @@ static void on_data_recv(const uint8_t *mac, const uint8_t *incoming_data, int l
             last_master_ping_ms = millis();
 
             uint8_t fan_spd = msg.fan ? (msg.fan_speed > 0 && msg.fan_speed <= 100 ? msg.fan_speed : 100) : 0;
-            hardware_apply_actuators(fan_spd, msg.pump, msg.lcd);
-            hardware_update_lcd();
-
-            Serial.printf("[Slave] NHẬN LỆNH (%s): Fan=%d%% | Pump=%d | LCD=%d\n",
-                          slave_device_id, fan_spd, msg.pump ? 1 : 0, msg.lcd ? 1 : 0);
-
-            espnow_slave_send_heartbeat();
+            portENTER_CRITICAL(&cmd_mux);
+            pending_act_cmd.valid = true;
+            pending_act_cmd.fan_speed = fan_spd;
+            pending_act_cmd.pump = msg.pump;
+            pending_act_cmd.lcd = msg.lcd;
+            pending_act_cmd.light = msg.light;
+            pending_act_cmd.send_heartbeat = true;
+            portEXIT_CRITICAL(&cmd_mux);
         }
     }
 }
@@ -226,6 +255,7 @@ void espnow_slave_send_heartbeat() {
     msg.fan_speed = hw.fan_speed;
     msg.pump = hw.pump_state;
     msg.lcd = hw.lcd_state;
+    msg.light = hw.light_state;
     msg.rs485_type  = rs.detected ? (uint8_t)rs.type : 0;
     msg.rs485_temp  = rs.temp;
     msg.rs485_moist = rs.moist;
@@ -258,11 +288,45 @@ void espnow_slave_send_heartbeat() {
             size_t tlv_len = offsetof(struct_greenhouse_tlv_msg, items) + ec * sizeof(struct_entity_item);
             esp_now_send(master_mac, (const uint8_t *)&tlv, tlv_len);
         }
-        Serial.printf("[Slave %s] Heartbeat | Caps=0x%02X | T=%.1fC H=%.1f%% Soil=%.0f%% | Fan=%d Pump=%d LCD=%d\n",
+        Serial.printf("[Slave %s] Heartbeat | Caps=0x%04X | T=%.1fC H=%.1f%% Soil=%.0f%% | Fan=%d Pump=%d LCD=%d Light=%d\n",
                       slave_device_id, hw.detected_caps, hw.temp, hw.humi, hw.soil,
-                      hw.fan_state ? 1 : 0, hw.pump_state ? 1 : 0, hw.lcd_state ? 1 : 0);
+                      hw.fan_state ? 1 : 0, hw.pump_state ? 1 : 0, hw.lcd_state ? 1 : 0, hw.light_state ? 1 : 0);
     } else {
         esp_now_send(broadcast_mac, (uint8_t *)&msg, sizeof(msg));
+    }
+}
+
+void espnow_slave_process_pending_cmd() {
+    PendingActuatorCmd act = {};
+    PendingEntityCmd ent = {};
+
+    portENTER_CRITICAL(&cmd_mux);
+    if (pending_act_cmd.valid) {
+        act = pending_act_cmd;
+        pending_act_cmd.valid = false;
+    }
+    if (pending_ent_cmd.valid) {
+        ent = pending_ent_cmd;
+        pending_ent_cmd.valid = false;
+    }
+    portEXIT_CRITICAL(&cmd_mux);
+
+    if (act.valid) {
+        hardware_apply_actuators(act.fan_speed, act.pump, act.lcd, act.light);
+        if (act.send_heartbeat) {
+            espnow_slave_send_heartbeat();
+            hardware_mark_lcd_dirty();
+            Serial.printf("[Slave] NHẬN LỆNH (%s): Fan=%d%% | Pump=%d | LCD=%d | Light=%d\n",
+                          slave_device_id, act.fan_speed, act.pump ? 1 : 0, act.lcd ? 1 : 0, act.light ? 1 : 0);
+        }
+    }
+
+    if (ent.valid) {
+        for (uint8_t i = 0; i < ent.count; i++) {
+            hardware_apply_entity(ent.items[i].entity_type, ent.items[i].channel, ent.items[i].value);
+        }
+        espnow_slave_send_heartbeat();
+        hardware_mark_lcd_dirty();
     }
 }
 

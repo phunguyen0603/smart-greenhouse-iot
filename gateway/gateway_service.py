@@ -62,6 +62,7 @@ is_connected = False
 was_disconnected = False
 serial_ready_data = False
 serial_lock = threading.Lock()
+_cmd_dispatch_lock = threading.Lock()
 serial_conn = None
 latest_slaves_info = []
 active_irrigation_shutoffs = {}  # target_mac -> {"stop_ts": float, "rule_name": str}
@@ -83,7 +84,7 @@ actuator_state = {
     "fan_speed": 0,
     "pump": False,
     "lcd": True,
-    "light": True
+    "light": False
 }
 
 latest_data = {
@@ -110,7 +111,7 @@ latest_data = {
     "fan_speed": 0,
     "pump": False,
     "lcd": True,
-    "light": True
+    "light": False
 }
 
 
@@ -218,7 +219,7 @@ def parse_bool_param(params):
 
 
 def send_serial_command(cmd_str):
-    global serial_conn
+    global serial_conn, serial_ready_data
     with serial_lock:
         if serial_conn and serial_conn.is_open:
             try:
@@ -227,6 +228,14 @@ def send_serial_command(cmd_str):
                 return True
             except Exception as e:
                 print(f"[Gateway Serial] Error sending command: {e}")
+                is_ser_err = isinstance(e, OSError) or (serial is not None and isinstance(e, serial.SerialException))
+                if is_ser_err:
+                    try:
+                        serial_conn.close()
+                    except Exception:
+                        pass
+                    serial_conn = None
+                    serial_ready_data = False
                 return False
     return False
 
@@ -262,7 +271,7 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None, c
         target = str(params.get("target", "fan")).strip().lower()
         raw_val = params.get("state", 0)
         val = max(0, min(100, int(raw_val))) if (target == "fan" and isinstance(raw_val, (int, float)) and not isinstance(raw_val, bool)) else (1 if parse_bool_param(raw_val) else 0)
-        if target in ("fan", "pump", "all_off"):
+        if target in ("fan", "pump", "light", "all_off"):
             sent_ok = send_serial_command(f"MESH_CMD|{target}|{val}")
             if not sent_ok:
                 if cmd_id is not None:
@@ -299,6 +308,8 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None, c
                 return handle_rpc_command("SLAVE_CMD", {"mac": t_mac, "target": "pump", "state": 1 if parse_bool_param(params) else 0}, source=source, target_node=t_mac, cmd_id=cmd_id)
             if "LCD" in method_upper:
                 return handle_rpc_command("SLAVE_CMD", {"mac": t_mac, "target": "lcd", "state": 1 if parse_bool_param(params) else 0}, source=source, target_node=t_mac, cmd_id=cmd_id)
+            if "LIGHT" in method_upper or "LED" in method_upper:
+                return handle_rpc_command("SLAVE_CMD", {"mac": t_mac, "target": "light", "state": 1 if parse_bool_param(params) else 0}, source=source, target_node=t_mac, cmd_id=cmd_id)
 
     if method_upper == "SLAVE_CMD" and isinstance(params, dict):
         mac = str(params.get("mac", "")).strip()
@@ -308,7 +319,7 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None, c
             state_val = max(0, min(100, int(raw_state)))
         else:
             state_val = 1 if parse_bool_param(raw_state) else 0
-        if mac and target in ("fan", "pump", "lcd"):
+        if mac and target in ("fan", "pump", "lcd", "light"):
             sent_ok = send_serial_command(f"SLAVE_CMD|{mac}|{target}|{state_val}")
             if not sent_ok:
                 if cmd_id is not None:
@@ -374,6 +385,18 @@ def handle_rpc_command(method, params, source="CoreIOT RPC", target_node=None, c
     return {"error": f"Unknown method: {method}"}
 
 
+def _open_serial_port(device: str, baud: int, read_timeout: float):
+    ser = serial.Serial()
+    ser.port = device
+    ser.baudrate = baud
+    ser.timeout = min(0.1, float(read_timeout or 0.1))
+    ser.write_timeout = 1.0
+    ser.dtr = False
+    ser.rts = False
+    ser.open()
+    return ser
+
+
 def init_serial(quiet=False):
     global serial_conn
     if serial is None:
@@ -403,6 +426,15 @@ def init_serial(quiet=False):
             or any(k in desc for k in ["USB", "UART", "CP210", "CH340", "ESP32", "JTAG"])
         )
 
+    with serial_lock:
+        if serial_conn is not None:
+            try:
+                if serial_conn.is_open:
+                    serial_conn.close()
+            except Exception:
+                pass
+            serial_conn = None
+
     # Check if configured port is actually a Bluetooth virtual COM port
     ports_now = list(serial.tools.list_ports.comports())
     configured_info = next((p for p in ports_now if p.device.upper() == str(port).upper()), None)
@@ -412,7 +444,9 @@ def init_serial(quiet=False):
 
     if not skip_configured:
         try:
-            serial_conn = serial.Serial(port, baud, timeout=timeout)
+            opened = _open_serial_port(port, baud, timeout)
+            with serial_lock:
+                serial_conn = opened
             print(f"[Gateway Serial] Connected to ESP32 on {port} ({baud} baud).")
             return True
         except Exception as e:
@@ -428,7 +462,9 @@ def init_serial(quiet=False):
         )
         for p in candidates:
             try:
-                serial_conn = serial.Serial(p.device, baud, timeout=timeout)
+                opened = _open_serial_port(p.device, baud, timeout)
+                with serial_lock:
+                    serial_conn = opened
                 print(f"[Gateway Serial] Auto-detected ESP32 on {p.device} ({p.description}).")
                 return True
             except Exception:
@@ -436,71 +472,128 @@ def init_serial(quiet=False):
     if not quiet:
         mode_msg = "Đang chờ cắm mạch thật..." if REQUIRE_HARDWARE else "Đang chạy chế độ giả lập (Simulation Mode)."
         print(f"[Gateway Serial] Chưa thấy mạch ở {port} ({last_err}). {mode_msg}")
-    serial_conn = None
+    with serial_lock:
+        serial_conn = None
     return False
 
 
+_last_invalid_dht_warn_ts = 0.0
+
+
+def _process_serial_line(line: str) -> bool:
+    global serial_ready_data, latest_slaves_info, _last_invalid_dht_warn_ts
+    cleaned = (line or "").strip()
+    if not (cleaned.startswith("{") and cleaned.endswith("}")):
+        return False
+    try:
+        pkt = json.loads(cleaned)
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return False
+    if not isinstance(pkt, dict):
+        return False
+
+    try:
+        m_caps = int(pkt.get("master_caps", 1))
+        t_val = float(pkt.get("temp", 0.0))
+        h_val = float(pkt.get("humidity", 0.0))
+    except (ValueError, TypeError):
+        return False
+
+    has_dht = (m_caps & 1) != 0
+    if has_dht and (t_val < 5.0 or h_val < 5.0):
+        now_ts = time.time()
+        if now_ts - _last_invalid_dht_warn_ts >= 5.0:
+            _last_invalid_dht_warn_ts = now_ts
+            print("[Gateway Serial] Cảm biến DHT20 trên Master Node đang báo 0.0 (kiểm tra dây cắm I2C SDA=11, SCL=12)...")
+        return False
+
+    for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "soil", "lux", "co2", "master_caps", "ai_state", "ai_state_str", "ai_conf", "infer_us", "slaves", "fan_speed"):
+        if k in pkt:
+            latest_data[k] = pkt[k]
+    if (int(latest_data.get("master_caps", 0)) & 64) == 0:
+        latest_data["lux"] = 0.0
+    if (int(latest_data.get("master_caps", 0)) & 128) == 0:
+        latest_data["co2"] = 0.0
+    raw_rs = pkt.get("rs485")
+    if isinstance(raw_rs, dict) and (raw_rs.get("detected", True) and int(raw_rs.get("type", 0) or 0) > 0):
+        latest_data["rs485"] = raw_rs
+    else:
+        latest_data["rs485"] = None
+    for act in ("fan", "pump", "lcd", "light"):
+        if act in pkt:
+            val = bool(pkt[act])
+            actuator_state[act] = val
+            latest_data[act] = val
+    if "fan_speed" in pkt:
+        spd = int(pkt["fan_speed"])
+        actuator_state["fan_speed"] = spd
+        latest_data["fan_speed"] = spd
+    if "slaves_info" in pkt and isinstance(pkt["slaves_info"], list):
+        latest_slaves_info = pkt["slaves_info"]
+        try:
+            store.sync_espnow_slaves(latest_slaves_info)
+        except Exception as db_err:
+            print(f"[Gateway Serial] Lỗi cập nhật SQLite slaves: {db_err}")
+    if not serial_ready_data:
+        serial_ready_data = True
+        print(f"[Gateway Serial] Đã nhận gói tin thật từ YoloUNO: Master T={latest_data['temp']}C, H={latest_data['humidity']}%, Slaves={latest_data.get('slaves', 0)}")
+    return True
+
+
 def serial_reader_loop():
-    global serial_conn, serial_ready_data, latest_slaves_info
-    last_invalid_warn_ts = 0.0
+    global serial_conn, serial_ready_data
+    rx_buf = ""
     while True:
-        if serial_conn is None or not serial_conn.is_open:
+        if not _serial_is_open():
             serial_ready_data = False
+            rx_buf = ""
             if init_serial(quiet=True):
                 continue
             time.sleep(2)
             continue
 
+        raw_bytes = b""
         try:
-            if serial_conn.in_waiting > 0:
-                line = serial_conn.readline().decode("utf-8", errors="ignore").strip()
-                if line.startswith("{") and line.endswith("}"):
-                    pkt = json.loads(line)
-                    m_caps = int(pkt.get("master_caps", 1))
-                    has_dht = (m_caps & 1) != 0
-                    t_val = float(pkt.get("temp", 0.0))
-                    h_val = float(pkt.get("humidity", 0.0))
-                    if has_dht and (t_val < 5.0 or h_val < 5.0):
-                        now_ts = time.time()
-                        if now_ts - last_invalid_warn_ts >= 5.0:
-                            last_invalid_warn_ts = now_ts
-                            print("[Gateway Serial] Cảm biến DHT20 trên Master Node đang báo 0.0 (kiểm tra dây cắm I2C SDA=11, SCL=12)...")
-                        continue
-
-                    for k in ("temp", "humidity", "delta_temp", "delta_humi", "vpd", "soil", "lux", "co2", "master_caps", "ai_state", "ai_state_str", "ai_conf", "infer_us", "slaves", "fan_speed"):
-                        if k in pkt:
-                            latest_data[k] = pkt[k]
-                    if (int(latest_data.get("master_caps", 0)) & 64) == 0:
-                        latest_data["lux"] = 0.0
-                    if (int(latest_data.get("master_caps", 0)) & 128) == 0:
-                        latest_data["co2"] = 0.0
-                    raw_rs = pkt.get("rs485")
-                    if isinstance(raw_rs, dict) and (raw_rs.get("detected", True) and int(raw_rs.get("type", 0) or 0) > 0):
-                        latest_data["rs485"] = raw_rs
-                    else:
-                        latest_data["rs485"] = None
-                    for act in ("fan", "pump", "lcd", "light"):
-                        if act in pkt:
-                            actuator_state[act] = bool(pkt[act])
-                    if "fan_speed" in pkt:
-                        actuator_state["fan_speed"] = int(pkt["fan_speed"])
-                    if "slaves_info" in pkt and isinstance(pkt["slaves_info"], list):
-                        latest_slaves_info = pkt["slaves_info"]
-                        store.sync_espnow_slaves(latest_slaves_info)
-                    store.reconcile_commands(actuator_state, latest_slaves_info)
-                    if not serial_ready_data:
-                        serial_ready_data = True
-                        print(f"[Gateway Serial] Đã nhận gói tin thật từ YoloUNO: Master T={latest_data['temp']}C, H={latest_data['humidity']}%, Slaves={latest_data.get('slaves', 0)}")
+            with serial_lock:
+                if serial_conn and serial_conn.is_open:
+                    n_wait = serial_conn.in_waiting
+                    if n_wait > 0:
+                        raw_bytes = serial_conn.read(n_wait)
         except Exception as e:
+            is_ser_err = isinstance(e, OSError) or (serial is not None and isinstance(e, serial.SerialException))
+            if not is_ser_err:
+                print(f"[Gateway Serial] Lỗi đọc Serial: {e}")
+                time.sleep(0.2)
+                continue
             print(f"[Gateway Serial] Mất kết nối Serial ({e}), đang thử kết nối lại...")
-            try:
-                serial_conn.close()
-            except Exception:
-                pass
-            serial_conn = None
+            with serial_lock:
+                try:
+                    if serial_conn:
+                        serial_conn.close()
+                except Exception:
+                    pass
+                serial_conn = None
             serial_ready_data = False
+            rx_buf = ""
             time.sleep(2)
-        time.sleep(0.05)
+            continue
+
+        if raw_bytes:
+            rx_buf += raw_bytes.decode("utf-8", errors="ignore")
+            if len(rx_buf) > 32768:
+                rx_buf = rx_buf[-16384:]
+            drained_any = False
+            while "\n" in rx_buf:
+                raw_line, rx_buf = rx_buf.split("\n", 1)
+                if _process_serial_line(raw_line):
+                    drained_any = True
+            if drained_any:
+                try:
+                    _publish_system_heartbeat()
+                except Exception as hb_err:
+                    print(f"[Gateway Serial] Lỗi cập nhật heartbeat: {hb_err}")
+
+        time.sleep(0.01)
 
 
 # ================= MQTT CALLBACKS =================
@@ -577,16 +670,26 @@ def calc_vpd(temp_c, humi_pct):
 
 
 def process_local_commands():
-    pending = store.pop_pending_commands()
-    for cmd in pending:
-        params = json.loads(cmd["params_json"])
-        handle_rpc_command(
-            cmd["method"],
-            params,
-            source="GREENHOUSE OS",
-            target_node=cmd["node_id"],
-            cmd_id=cmd["id"],
-        )
+    with _cmd_dispatch_lock:
+        pending = store.pop_pending_commands()
+        for cmd in pending:
+            params = json.loads(cmd["params_json"])
+            handle_rpc_command(
+                cmd["method"],
+                params,
+                source="GREENHOUSE OS",
+                target_node=cmd["node_id"],
+                cmd_id=cmd["id"],
+            )
+
+
+def command_dispatch_loop():
+    while True:
+        try:
+            process_local_commands()
+        except Exception as e:
+            print(f"[Gateway CmdLoop] Error: {e}")
+        time.sleep(0.05)
 
 
 def get_control_mode() -> str:
@@ -594,7 +697,19 @@ def get_control_mode() -> str:
     return str(mode or "MANUAL").strip().upper()
 
 
-def _rs485_is_air(rs485_obj, role_pref="auto") -> bool:
+def _rs485_has_soil_chemistry(rs485_obj) -> bool:
+    if not isinstance(rs485_obj, dict):
+        return False
+    return (
+        float(rs485_obj.get("ec") or 0.0) > 0.0
+        or float(rs485_obj.get("ph") or 0.0) > 0.1
+        or int(rs485_obj.get("n") or 0) > 0
+        or int(rs485_obj.get("p") or 0) > 0
+        or int(rs485_obj.get("k") or 0) > 0
+    )
+
+
+def _rs485_is_air(rs485_obj, role_pref="auto", has_dht: bool = False) -> bool:
     if not isinstance(rs485_obj, dict):
         return False
     detected = bool(rs485_obj.get("detected", False)) or int(rs485_obj.get("type", 0) or 0) > 0
@@ -606,16 +721,20 @@ def _rs485_is_air(rs485_obj, role_pref="auto") -> bool:
         return False
     if role_pref == "air" and t_id in (3, 4):
         return True
-    return ("air" in name) or (t_id == 4)
+    if ("air" in name) or (t_id == 4):
+        return True
+    if role_pref == "auto" and t_id == 3 and not has_dht and not _rs485_has_soil_chemistry(rs485_obj):
+        return True
+    return False
 
 
-def _rs485_is_soil(rs485_obj, role_pref="auto") -> bool:
+def _rs485_is_soil(rs485_obj, role_pref="auto", has_dht: bool = False) -> bool:
     if not isinstance(rs485_obj, dict):
         return False
     detected = bool(rs485_obj.get("detected", False)) or int(rs485_obj.get("type", 0) or 0) > 0
     if not detected:
         return False
-    if _rs485_is_air(rs485_obj, role_pref=role_pref):
+    if _rs485_is_air(rs485_obj, role_pref=role_pref, has_dht=has_dht):
         return False
     t_id = int(rs485_obj.get("type", 0) or 0)
     name = str(rs485_obj.get("name") or rs485_obj.get("type_name") or "").lower()
@@ -645,20 +764,22 @@ def build_node_readings():
     m_rs = latest_data.get("rs485")
     m_t = float(latest_data.get("temp", 0.0))
     m_h = float(latest_data.get("humidity", 0.0))
-    if (m_caps & 1) != 0 and m_t >= 5.0 and m_h >= 5.0:
+    m_has_dht = (m_caps & 1) != 0 and m_t >= 5.0 and m_h >= 5.0
+    if m_has_dht:
         mt, mh = m_t, m_h
-    elif _rs485_is_air(m_rs, role_pref) and float(m_rs.get("temp", 0.0)) >= 5.0 and float(m_rs.get("moist", 0.0)) >= 5.0:
+    elif _rs485_is_air(m_rs, role_pref, has_dht=m_has_dht) and float(m_rs.get("temp", 0.0)) >= 5.0 and float(m_rs.get("moist", 0.0)) >= 5.0:
         mt, mh = float(m_rs["temp"]), float(m_rs["moist"])
     else:
         mt, mh = None, None
 
     if (m_caps & 16) != 0:
         m_soil = float(latest_data.get("soil", 0.0))
-    elif _rs485_is_soil(m_rs, role_pref):
+    elif _rs485_is_soil(m_rs, role_pref, has_dht=m_has_dht):
         m_soil = float(m_rs.get("moist", 0.0))
     else:
         m_soil = None
 
+    m_rs_role = ("air" if _rs485_is_air(m_rs, role_pref, has_dht=m_has_dht) else "soil") if isinstance(m_rs, dict) else None
     m_lux = float(latest_data.get("lux", 0.0)) if (m_caps & 64) != 0 else None
     m_co2 = float(latest_data.get("co2", 0.0)) if ((m_caps & 128) != 0 and float(latest_data.get("co2", 0.0)) > 0) else None
 
@@ -675,10 +796,11 @@ def build_node_readings():
         "lux": m_lux,
         "co2": m_co2,
         "rs485": m_rs,
+        "rs485_role": m_rs_role,
         "fan_state": bool(actuator_state.get("fan", False)),
         "pump_state": bool(actuator_state.get("pump", False)),
-        "light_state": bool(actuator_state.get("light", True)),
-        "has_master_dht": (m_caps & 1) != 0 and m_t >= 5.0 and m_h >= 5.0,
+        "light_state": bool(actuator_state.get("light", False)),
+        "has_master_dht": m_has_dht,
     })
 
     for s in store.get_espnow_slaves():
@@ -688,20 +810,22 @@ def build_node_readings():
         s_rs = s.get("rs485")
         st_raw = float(s.get("temperature", 0.0))
         sh_raw = float(s.get("humidity", 0.0))
-        if (s_caps & 1) != 0 and st_raw >= 5.0 and sh_raw >= 5.0:
+        s_has_dht = (s_caps & 1) != 0 and st_raw >= 5.0 and sh_raw >= 5.0
+        if s_has_dht:
             st, sh = st_raw, sh_raw
-        elif _rs485_is_air(s_rs, role_pref) and float(s_rs.get("temp", 0.0)) >= 5.0 and float(s_rs.get("moist", 0.0)) >= 5.0:
+        elif _rs485_is_air(s_rs, role_pref, has_dht=s_has_dht) and float(s_rs.get("temp", 0.0)) >= 5.0 and float(s_rs.get("moist", 0.0)) >= 5.0:
             st, sh = float(s_rs["temp"]), float(s_rs["moist"])
         else:
             st, sh = None, None
 
         if (s_caps & 16) != 0:
             s_soil = float(s.get("soil_moisture", 0.0))
-        elif _rs485_is_soil(s_rs, role_pref):
+        elif _rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht):
             s_soil = float(s_rs.get("moist", 0.0))
         else:
             s_soil = None
 
+        s_rs_role = ("air" if _rs485_is_air(s_rs, role_pref, has_dht=s_has_dht) else "soil") if isinstance(s_rs, dict) else None
         s_lux = float(s.get("lux", 0.0)) if (s_caps & 64) != 0 else None
         s_co2 = float(s.get("co2", 0.0)) if ((s_caps & 128) != 0 and float(s.get("co2", 0.0)) > 0) else None
 
@@ -718,9 +842,10 @@ def build_node_readings():
             "lux": s_lux,
             "co2": s_co2,
             "rs485": s_rs,
+            "rs485_role": s_rs_role,
             "fan_state": bool(s.get("fan_state", False)),
             "pump_state": bool(s.get("pump_state", False)),
-            "light_state": True,
+            "light_state": bool(s.get("light_state", False)),
             "has_master_dht": False,
         })
     return nodes
@@ -759,6 +884,7 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
     eff_lux = round(sum(n["lux"] for n in lux_nodes) / len(lux_nodes), 1) if lux_nodes else None
     eff_co2 = round(sum(n["co2"] for n in co2_nodes) / len(co2_nodes), 0) if co2_nodes else None
     eff_rs485 = None
+    eff_rs485_role = None
     source_label = "No Sensor"
     ai_state, ai_state_str = 0, "OPTIMAL"
 
@@ -766,7 +892,7 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
     slaves = [n for n in nodes if not n["is_master"]]
 
     def _pick_auto():
-        nonlocal eff_t, eff_h, eff_vpd, eff_soil, eff_rs485, source_label, ai_state, ai_state_str
+        nonlocal eff_t, eff_h, eff_vpd, eff_soil, eff_rs485, eff_rs485_role, source_label, ai_state, ai_state_str
         if master is not None and master["t"] is not None and master["h"] is not None:
             eff_t = round(master["t"], 2)
             eff_h = round(master["h"], 2)
@@ -798,6 +924,7 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
                 source_label = soil_nodes[0]["node_name"]
         if rs485_nodes:
             eff_rs485 = rs485_nodes[0]["rs485"]
+            eff_rs485_role = rs485_nodes[0].get("rs485_role")
             if source_label == "No Sensor":
                 source_label = rs485_nodes[0]["node_name"]
 
@@ -814,6 +941,7 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
                 source_label = soil_nodes[0]["node_name"] if len(soil_nodes) == 1 else f"Zone Avg ({len(soil_nodes)} Soil)"
         if rs485_nodes:
             eff_rs485 = rs485_nodes[0]["rs485"]
+            eff_rs485_role = rs485_nodes[0].get("rs485_role")
             if source_label == "No Sensor":
                 source_label = rs485_nodes[0]["node_name"]
     elif mode.startswith("node:"):
@@ -842,8 +970,10 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
                 eff_soil = round(sum(n["soil"] for n in soil_nodes) / len(soil_nodes), 1)
             if chosen["rs485"] is not None:
                 eff_rs485 = chosen["rs485"]
+                eff_rs485_role = chosen.get("rs485_role")
             elif rs485_nodes:
                 eff_rs485 = rs485_nodes[0]["rs485"]
+                eff_rs485_role = rs485_nodes[0].get("rs485_role")
     else:
         _pick_auto()
 
@@ -857,6 +987,7 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
         "lux": eff_lux,
         "co2": eff_co2,
         "rs485": eff_rs485,
+        "rs485_role": eff_rs485_role,
         "source_label": source_label,
         "ai_state": ai_state,
         "ai_state_str": ai_state_str,
@@ -897,11 +1028,12 @@ def evaluate_irrigation_automation():
         if mac == "MASTER":
             m_caps = int(latest_data.get("master_caps", 0))
             m_rs = latest_data.get("rs485")
+            m_has_dht = (m_caps & 1) != 0 and float(latest_data.get("temp", 0.0)) >= 5.0
             has_pump = (m_caps & 8) != 0
-            has_soil = ((m_caps & 16) != 0) or _rs485_is_soil(m_rs, role_pref)
+            has_soil = ((m_caps & 16) != 0) or _rs485_is_soil(m_rs, role_pref, has_dht=m_has_dht)
             if (m_caps & 16) != 0:
                 soil_val = float(latest_data.get("soil", 0.0))
-            elif _rs485_is_soil(m_rs, role_pref):
+            elif _rs485_is_soil(m_rs, role_pref, has_dht=m_has_dht):
                 soil_val = float(m_rs.get("moist", 0.0))
             else:
                 soil_val = None
@@ -911,11 +1043,12 @@ def evaluate_irrigation_automation():
                 continue
             caps = int(slave.get("caps_mask", 0))
             s_rs = slave.get("rs485")
+            s_has_dht = (caps & 1) != 0 and float(slave.get("temperature", 0.0)) >= 5.0
             has_pump = (caps & 8) != 0
-            has_soil = ((caps & 16) != 0) or _rs485_is_soil(s_rs, role_pref)
+            has_soil = ((caps & 16) != 0) or _rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht)
             if (caps & 16) != 0:
                 soil_val = float(slave.get("soil_moisture", 0.0))
-            elif _rs485_is_soil(s_rs, role_pref):
+            elif _rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht):
                 soil_val = float(s_rs.get("moist", 0.0))
             else:
                 soil_val = None
@@ -1021,16 +1154,36 @@ def _publish_system_heartbeat():
         master_fan_speed=int(actuator_state.get("fan_speed", 0)),
         master_pump_state=bool(actuator_state.get("pump", False)),
         master_lcd_state=bool(actuator_state.get("lcd", True)),
-        master_light_state=bool(actuator_state.get("light", True)),
+        master_light_state=bool(actuator_state.get("light", False)),
         master_rs485=latest_data.get("rs485"),
         active_source=str(latest_data.get("active_source", "") or ""),
     )
     store.reconcile_commands(actuator_state, latest_slaves_info)
 
 
+def _append_rs485_telemetry(dst_dict, rs485_obj, rs485_role, role_pref, include_type=True):
+    if not isinstance(rs485_obj, dict):
+        return
+    rs_is_air = (rs485_role == "air") or _rs485_is_air(rs485_obj, role_pref)
+    rs_type_id = int(rs485_obj.get("type", 0) or 0)
+    if include_type:
+        dst_dict["rs485_type"] = "Air Temp/Humi (RS485)" if rs_is_air else str(rs485_obj.get("name") or rs485_obj.get("type_name") or "RS485")
+    dst_dict["rs485_temp"] = round(float(rs485_obj.get("temp", 0.0)), 1)
+    dst_dict["rs485_moist"] = round(float(rs485_obj.get("moist", 0.0)), 1)
+    if not rs_is_air:
+        if rs_type_id in (1, 2) or float(rs485_obj.get("ec", 0.0) or 0.0) > 0.0 or float(rs485_obj.get("ph", 0.0) or 0.0) > 0.1:
+            dst_dict["soil_ec"] = round(float(rs485_obj.get("ec", 0.0)), 0)
+            dst_dict["soil_ph"] = round(float(rs485_obj.get("ph", 0.0)), 1)
+        if rs_type_id == 1 or int(rs485_obj.get("n", 0) or 0) > 0 or int(rs485_obj.get("p", 0) or 0) > 0 or int(rs485_obj.get("k", 0) or 0) > 0:
+            dst_dict["soil_n"] = int(rs485_obj.get("n", 0))
+            dst_dict["soil_p"] = int(rs485_obj.get("p", 0))
+            dst_dict["soil_k"] = int(rs485_obj.get("k", 0))
+
+
 def run_gateway():
     init_serial()
     threading.Thread(target=serial_reader_loop, daemon=True).start()
+    threading.Thread(target=command_dispatch_loop, daemon=True).start()
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.username_pw_set(ACCESS_TOKEN)
@@ -1172,6 +1325,7 @@ def run_gateway():
                     eff_vpd = float(zb["vpd"])
                     eff_soil = zb["soil"]
                     eff_rs485 = zb["rs485"]
+                    eff_rs485_role = zb.get("rs485_role")
                     eff_source = zb["source_label"]
                     ai_state_val = int(zb["ai_state"])
                     ai_state_name = str(zb["ai_state_str"])
@@ -1221,16 +1375,7 @@ def run_gateway():
                         z_tel["lux"] = zb["lux"]
                     if zb.get("co2") is not None:
                         z_tel["co2"] = zb["co2"]
-                    if isinstance(eff_rs485, dict):
-                        z_tel["rs485_type"] = str(eff_rs485.get("name") or eff_rs485.get("type_name") or "RS485")
-                        z_tel["rs485_temp"] = round(float(eff_rs485.get("temp", 0.0)), 1)
-                        z_tel["rs485_moist"] = round(float(eff_rs485.get("moist", 0.0)), 1)
-                        if _rs485_is_soil(eff_rs485, role_pref):
-                            z_tel["soil_ec"] = round(float(eff_rs485.get("ec", 0.0)), 0)
-                            z_tel["soil_ph"] = round(float(eff_rs485.get("ph", 0.0)), 1)
-                            z_tel["soil_n"] = int(eff_rs485.get("n", 0))
-                            z_tel["soil_p"] = int(eff_rs485.get("p", 0))
-                            z_tel["soil_k"] = int(eff_rs485.get("k", 0))
+                    _append_rs485_telemetry(z_tel, eff_rs485, eff_rs485_role, role_pref, include_type=True)
 
                     dev_key = SUB_DEVICE_NAME if zid == "ZONE_A" else f"{SUB_DEVICE_NAME}_{zid}"
                     store.record_telemetry(dev_key, ts_ms, z_tel, zone_id=zid)
@@ -1254,7 +1399,7 @@ def run_gateway():
                             if dev_name not in provisioned_gw_devices:
                                 client.publish("v1/gateway/connect", json.dumps({"device": dev_name, "type": "Greenhouse_Slave"}), qos=1)
                                 provisioned_gw_devices.add(dev_name)
-                            s_vals = {"fan_state": n["fan_state"], "pump_state": n["pump_state"]}
+                            s_vals = {"fan_state": n["fan_state"], "pump_state": n["pump_state"], "light_state": n["light_state"]}
                             if n["t"] is not None and n["h"] is not None:
                                 s_vals["temperature"] = round(n["t"], 2)
                                 s_vals["humidity"] = round(n["h"], 2)
@@ -1265,15 +1410,7 @@ def run_gateway():
                                 s_vals["lux"] = round(n["lux"], 1)
                             if n.get("co2") is not None:
                                 s_vals["co2"] = round(n["co2"], 0)
-                            if isinstance(n["rs485"], dict):
-                                s_vals["rs485_temp"] = round(float(n["rs485"].get("temp", 0.0)), 1)
-                                s_vals["rs485_moist"] = round(float(n["rs485"].get("moist", 0.0)), 1)
-                                if _rs485_is_soil(n["rs485"], role_pref):
-                                    s_vals["soil_ec"] = round(float(n["rs485"].get("ec", 0.0)), 0)
-                                    s_vals["soil_ph"] = round(float(n["rs485"].get("ph", 0.0)), 1)
-                                    s_vals["soil_n"] = int(n["rs485"].get("n", 0))
-                                    s_vals["soil_p"] = int(n["rs485"].get("p", 0))
-                                    s_vals["soil_k"] = int(n["rs485"].get("k", 0))
+                            _append_rs485_telemetry(s_vals, n["rs485"], n.get("rs485_role"), role_pref, include_type=False)
                             gw_payload[dev_name] = [{"ts": ts_ms, "values": s_vals}]
                         client.publish("v1/gateway/telemetry", json.dumps(gw_payload), qos=1)
                     else:
@@ -1301,8 +1438,9 @@ def run_gateway():
 
     client.loop_stop()
     client.disconnect()
-    if serial_conn and serial_conn.is_open:
-        serial_conn.close()
+    with serial_lock:
+        if serial_conn and serial_conn.is_open:
+            serial_conn.close()
 
 
 if __name__ == "__main__":

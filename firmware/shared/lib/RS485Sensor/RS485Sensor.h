@@ -3,6 +3,10 @@
 
 #include <Arduino.h>
 
+#ifndef RS485_AIR_TH_SLAVE_ID
+#define RS485_AIR_TH_SLAVE_ID 0x04
+#endif
+
 enum RS485SensorType : uint8_t {
     RS485_NONE           = 0,
     RS485_SOIL_7IN1      = 1, // Đất 7-in-1: Ẩm, Nhiệt, EC, pH, N, P, K

@@ -27,7 +27,8 @@ void RS485Sensor::begin(HardwareSerial &serial, int rxPin, int txPin) {
     _activeRxPin = rxPin;
     _activeTxPin = txPin;
     setBaud(4800, _activeRxPin, _activeTxPin);
-    Serial.printf("[RS485] Khoi tao UART RX=%d, TX=%d (Auto-scan 4800/9600/2400 + TX/RX swap)\n", _rxPin, _txPin);
+    Serial.printf("[RS485] Khoi tao UART RX=%d, TX=%d (Uu tien ID=%d, auto-scan 4800/9600 + TX/RX swap)\n",
+                  _rxPin, _txPin, RS485_AIR_TH_SLAVE_ID);
 }
 
 void RS485Sensor::setBaud(uint32_t baud, int rxPin, int txPin) {
@@ -169,19 +170,24 @@ bool RS485Sensor::tryAutoDetect() {
         if (tryParseAsciiLine(line)) return true;
     }
 
-    // Thứ tự ưu tiên dò: PR-300BYH-WS-N01 mặc định 4800 ID=1 (thử cả TX/RX gốc và đảo chéo)
+    // Thứ tự ưu tiên dò: Cảm biến nhiệt độ/độ ẩm RS485 ở Modbus ID = RS485_AIR_TH_SLAVE_ID (4)
+    // thử đủ cả 9600/4800 baud và cả 2 chiều TX/RX, sau đó mới dò dự phòng các ID khác.
     struct ScanProfile {
         uint32_t baud;
         uint8_t slaveId;
         bool swapPins;
     };
     const ScanProfile profiles[] = {
-        {9600, 0x02, true}, {9600, 0x03, true}, {9600, 0x04, true},
+        {9600, RS485_AIR_TH_SLAVE_ID, true},  {4800, RS485_AIR_TH_SLAVE_ID, true},
+        {9600, RS485_AIR_TH_SLAVE_ID, false}, {4800, RS485_AIR_TH_SLAVE_ID, false},
+        {9600, 0x02, true}, {9600, 0x03, true},
         {9600, 0x05, true}, {9600, 0x06, true}, {9600, 0x07, true},
         {9600, 0x08, true}, {9600, 0x09, true}, {9600, 0x0A, true},
-        {4800, 0x02, true}, {4800, 0x03, true}, {4800, 0x04, true},
+        {4800, 0x02, true}, {4800, 0x03, true},
         {4800, 0x05, true}, {4800, 0x06, true}, {4800, 0x07, true},
         {4800, 0x08, true}, {4800, 0x09, true}, {4800, 0x0A, true},
+        {9600, 0x01, true}, {4800, 0x01, true},
+        {9600, 0x01, false}, {4800, 0x01, false},
     };
     const size_t numProfiles = sizeof(profiles) / sizeof(profiles[0]);
     const ScanProfile &prof = profiles[_scanStep % numProfiles];
@@ -219,6 +225,8 @@ bool RS485Sensor::tryAutoDetect() {
             _data.type = RS485_SOIL_7IN1;
         } else if (_data.ec > 0 || _data.ph > 0.1f) {
             _data.type = RS485_SOIL_4IN1;
+        } else if (_data.moist >= 0.0f && _data.moist <= 100.0f && _data.temp >= -40.0f && _data.temp <= 80.0f) {
+            _data.type = RS485_AIR_TH;
         } else {
             _data.type = RS485_SOIL_2IN1;
         }
@@ -292,6 +300,7 @@ bool RS485Sensor::readLocked() {
         if (_failCount >= 3) {
             Serial.println("[RS485] Mat ket noi cam bien RS485 -> Chuyen ve che do tu quet lai.");
             memset(&_data, 0, sizeof(_data));
+            _scanStep = 0;
         }
         return false;
     }

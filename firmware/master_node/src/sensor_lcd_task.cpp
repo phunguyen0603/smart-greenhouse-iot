@@ -15,8 +15,10 @@ static ExtI2CSensors master_ext_i2c;
 static Adafruit_NeoPixel grow_light(GROW_LIGHT_COUNT, GROW_LIGHT_PIN, NEO_GRB + NEO_KHZ800);
 
 static uint8_t active_fan_pin = PIN_FAN_DEFAULT;
+static uint8_t active_fan_pin_2 = 7;
 static uint8_t active_pump_pin = PIN_PUMP_DEFAULT;
-static uint8_t active_pump_pin_2 = 0;
+static uint8_t active_pump_pin_2 = 9;
+static bool light_was_detected_boot = false;
 
 #define FILTER_WINDOW 5
 #define EMA_ALPHA     0.25f
@@ -57,52 +59,55 @@ static bool probe_analog_soil_present() {
     return (d_pu == d_pd);
 }
 
-static bool probe_single_pin_present(uint8_t pin) {
-    // Unplugged pin is pulled cleanly HIGH by internal ~45k pullup;
-    // plugged Fan/Pump module pulls it LOW.
+static bool probe_digital_module_present(uint8_t pin) {
+    // Detach any prior LEDC PWM routing before reading pull-up/pull-down state.
+    ledcDetachPin(pin);
+    // Floating unplugged pin reads HIGH with PULLUP and LOW with PULLDOWN.
+    // A connected module pulls the line consistently (d_pu == d_pd).
     pinMode(pin, INPUT_PULLUP);
     delayMicroseconds(250);
-    bool present = (digitalRead(pin) == LOW);
+    int d_pu = digitalRead(pin);
+
+    pinMode(pin, INPUT_PULLDOWN);
+    delayMicroseconds(250);
+    int d_pd = digitalRead(pin);
+
     pinMode(pin, OUTPUT);
     digitalWrite(pin, LOW);
-    return present;
-}
-
-static bool detect_actuator_pin(const uint8_t *candidates, size_t count, uint8_t &active_pin, bool is_on, bool &was_detected, uint8_t exclude_pin) {
-    if (is_on && was_detected) {
-        return true;
-    }
-    if (active_pin != exclude_pin && probe_single_pin_present(active_pin)) {
-        was_detected = true;
-        return true;
-    }
-    for (size_t i = 0; i < count; i++) {
-        uint8_t p = candidates[i];
-        if (p == exclude_pin) continue;
-        if (probe_single_pin_present(p)) {
-            active_pin = p;
-            was_detected = true;
-            return true;
-        }
-    }
-    was_detected = false;
-    return false;
+    return (d_pu == d_pd);
 }
 
 void master_apply_fan_pwm(uint8_t speed_pct) {
     speed_pct = constrain(speed_pct, 0, 100);
     uint8_t pin = active_fan_pin;
+    uint8_t pin2 = active_fan_pin_2;
     if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
         glob_fan_speed = speed_pct;
         glob_fan_state = (speed_pct > 0);
         pin = active_fan_pin;
+        pin2 = active_fan_pin_2;
         xSemaphoreGive(glob_data_mutex);
     } else {
         glob_fan_speed = speed_pct;
         glob_fan_state = (speed_pct > 0);
     }
-    int duty = map(speed_pct, 0, 100, 0, 255);
-    analogWrite(pin, duty);
+    if (pin2 > 0 && pin2 != pin) {
+        ledcDetachPin(pin2);
+        pinMode(pin2, OUTPUT);
+        digitalWrite(pin2, LOW);
+    }
+    if (speed_pct == 0) {
+        ledcDetachPin(pin);
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, LOW);
+    } else if (speed_pct >= 100) {
+        ledcDetachPin(pin);
+        pinMode(pin, OUTPUT);
+        digitalWrite(pin, HIGH);
+    } else {
+        int duty = map(speed_pct, 0, 100, 0, 255);
+        analogWrite(pin, duty);
+    }
 }
 
 void master_apply_pump(bool turn_on) {
@@ -163,6 +168,7 @@ void setup_sensor_lcd() {
     pixel.setPixelColor(0, pixel.Color(0, 0, 50)); // Blue while booting
     pixel.show();
 
+    light_was_detected_boot = probe_digital_module_present(GROW_LIGHT_PIN);
     grow_light.begin();
     grow_light.setBrightness(200);
     master_apply_light(glob_light_state);
@@ -215,7 +221,7 @@ void sensor_lcd_task(void *pvParameters) {
             glob_rs485_data = rs;
         }
 
-        uint8_t caps = 0;
+        uint16_t caps = 0;
         if (rs.detected) {
             caps |= CAP_RS485;
         }
@@ -307,30 +313,51 @@ void sensor_lcd_task(void *pvParameters) {
             cur_soil = constrain(moisture, 0.0f, 100.0f);
         }
 
-        // 4. Detect Fan (D3-D4) & Pump (D5-D6 Dual USB Output) on Master Grove ports
-        //    (GPIO 10 / D7 is reserved for the 4-LED RGB Grow Light module)
-        const uint8_t fan_candidates[] = {6, 7, 4, 8};
-        const uint8_t pump_candidates[] = {8, 9, 5};
+        // 4. Detect Fan (D3-D4: GPIO 6,7), Pump (D5-D6: GPIO 8,9), Grow Light (D7: GPIO 10)
+        //    Each Grove port is strictly isolated with zero cross-pin fallback.
         bool fan_on_now = glob_fan_state;
         bool pump_on_now = glob_pump_state;
         bool lcd_on_now = glob_lcd_state;
+        bool light_on_now = glob_light_state;
         int cur_ai_state = glob_ai_state;
 
         static bool fan_was_detected = false;
         static bool pump_was_detected = false;
-        if (detect_actuator_pin(fan_candidates, sizeof(fan_candidates), active_fan_pin, fan_on_now, fan_was_detected, 255)) {
+
+        if (fan_on_now) {
             caps |= CAP_FAN;
-        }
-        if (detect_actuator_pin(pump_candidates, sizeof(pump_candidates), active_pump_pin, pump_on_now, pump_was_detected, active_fan_pin)) {
-            caps |= CAP_PUMP;
-            uint8_t pair_pin = active_pump_pin + 1;
-            if (pair_pin != active_fan_pin && pair_pin != GROW_LIGHT_PIN && pair_pin <= 9) {
-                active_pump_pin_2 = pair_pin;
-                pinMode(active_pump_pin_2, OUTPUT);
-                digitalWrite(active_pump_pin_2, pump_on_now ? HIGH : LOW);
+        } else {
+            if (probe_digital_module_present(6)) {
+                active_fan_pin = 6;
+                active_fan_pin_2 = 7;
+                fan_was_detected = true;
+            } else if (probe_digital_module_present(7)) {
+                active_fan_pin = 7;
+                active_fan_pin_2 = 6;
+                fan_was_detected = true;
             } else {
-                active_pump_pin_2 = 0;
+                active_fan_pin = PIN_FAN_DEFAULT;
+                active_fan_pin_2 = 7;
+                fan_was_detected = false;
             }
+            if (fan_was_detected) {
+                caps |= CAP_FAN;
+            }
+        }
+
+        active_pump_pin = PIN_PUMP_DEFAULT;
+        active_pump_pin_2 = 9;
+        if (pump_on_now) {
+            caps |= CAP_PUMP;
+        } else {
+            pump_was_detected = probe_digital_module_present(8) || probe_digital_module_present(9);
+            if (pump_was_detected) {
+                caps |= CAP_PUMP;
+            }
+        }
+
+        if (light_was_detected_boot || light_on_now) {
+            caps |= CAP_GROW_LIGHT;
         }
 
         bool has_rs_air = rs.detected && (rs.type == RS485_AIR_TH) && rs.temp > -30.0f && rs.moist >= 5.0f;
@@ -391,7 +418,7 @@ void sensor_lcd_task(void *pvParameters) {
                     snprintf(row1, sizeof(row1), "VPD:%.2f AI:%s  ", out_vpd, tag);
                 }
             } else {
-                snprintf(row0, sizeof(row0), "MASTER Caps:0x%02X", caps);
+                snprintf(row0, sizeof(row0), "MASTER Cap:0x%04X", caps);
                 if (caps & CAP_SOIL) {
                     snprintf(row1, sizeof(row1), "Soil:%3.0f%% F%d P%d ", cur_soil, fan_on_now ? 1 : 0, pump_on_now ? 1 : 0);
                 } else {

@@ -12,6 +12,7 @@ CAPABILITY_FLAGS = {
     "rs485": 1 << 5,
     "light_lux": 1 << 6,
     "co2": 1 << 7,
+    "grow_light": 1 << 8,
 }
 
 CROP_PROFILE_OPTIONS = [

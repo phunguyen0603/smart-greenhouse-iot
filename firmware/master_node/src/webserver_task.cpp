@@ -326,6 +326,7 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
             const hasPump = (caps & 8) !== 0;
             const hasSoil = (caps & 16) !== 0;
             const hasRs485 = (caps & 32) !== 0;
+            const hasGrowLight = (caps & 256) !== 0;
 
             html += '<div class="slave-card" style="' + cardBorder + '">';
             html += '  <div style="display:flex; justify-content:space-between; align-items:center;">';
@@ -361,7 +362,7 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
               html += renderRs485Box(s.rs485, isAlive);
             }
 
-            if (hasFan || hasPump || hasLcd) {
+            if (hasFan || hasPump || hasLcd || hasGrowLight) {
               html += '  <div style="font-size:11px; font-weight:600; color:#555; margin:8px 0 6px;">ĐIỀU KHIỂN THIẾT BỊ ĐÃ NHẬN DIỆN:</div>';
               html += '  <div class="actuators">';
               if (isAlive) {
@@ -371,6 +372,9 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
                 }
                 if (hasPump) {
                   html += '    <button class="btn ' + (s.pump ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'pump\')">BƠM: ' + (s.pump ? '1 (ON)' : '0 (OFF)') + '</button>';
+                }
+                if (hasGrowLight) {
+                  html += '    <button class="btn ' + (s.light ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'light\')">ĐÈN RGB: ' + (s.light ? '1 (ON)' : '0 (OFF)') + '</button>';
                 }
                 if (hasLcd) {
                   html += '    <button class="btn ' + (s.lcd ? 'btn-on' : 'btn-off') + '" onclick="toggleSlave(\'' + s.mac + '\', \'lcd\')">LCD: ' + (s.lcd ? '1 (ON)' : '0 (OFF)') + '</button>';
@@ -485,6 +489,7 @@ static void handle_data() {
     json += "\"fan_speed\":" + String(glob_fan_speed) + ",";
     json += "\"pump\":" + String(glob_pump_state ? "true" : "false") + ",";
     json += "\"lcd\":" + String(glob_lcd_state ? "true" : "false") + ",";
+    json += "\"light\":" + String(glob_light_state ? "true" : "false") + ",";
     json += "\"rs485\":" + build_rs485_json(rs.detected, (uint8_t)rs.type, rs.baudrate, rs.temp, rs.moist, rs.ec, rs.ph, rs.n, rs.p, rs.k);
     json += "}";
     server.send(200, "application/json", json);
@@ -505,6 +510,7 @@ static void handle_toggle() {
         } else if (target == "light") {
             master_apply_light(!glob_light_state);
         }
+        master_trigger_immediate_uplink();
     } else {
         // Điều khiển riêng cho Slave Node có địa chỉ MAC tương ứng
         espnow_control_slave(node.c_str(), target.c_str(), -1);
@@ -564,6 +570,7 @@ static void handle_slaves() {
         json += "\"fan_speed\":" + String(glob_slaves[i].fan_speed) + ",";
         json += "\"pump\":" + String(glob_slaves[i].pump_status ? "true" : "false") + ",";
         json += "\"lcd\":" + String(glob_slaves[i].lcd_status ? "true" : "false") + ",";
+        json += "\"light\":" + String(glob_slaves[i].light_status ? "true" : "false") + ",";
         json += "\"sensor\":" + String(glob_slaves[i].sensor_val, 1) + ",";
         json += "\"rs485\":" + build_rs485_json((glob_slaves[i].caps_mask & CAP_RS485) != 0, glob_slaves[i].rs485_type, 0,
                                                 glob_slaves[i].rs485_temp, glob_slaves[i].rs485_moist, glob_slaves[i].rs485_ec,

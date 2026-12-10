@@ -5,12 +5,12 @@
 
 ## PHẦN 1: DANH SÁCH PHẦN CỨNG CHO TOÀN BỘ ASSIGNMENT
 
-Dựa trên các chân GPIO, giao tiếp I2C và driver đã được lập trình sẵn trong mã nguồn (`firmware/master_node/include/global.h`, `sensor_lcd_task.cpp`, `tasmota_demo/tasmota_guide.md`), dưới đây là toàn bộ phần cứng cần chuẩn bị:
+Dựa trên các chân GPIO, giao tiếp I2C và driver đã được lập trình sẵn trong mã nguồn (`firmware/master_node/include/global.h`, `sensor_lcd_task.cpp`), dưới đây là toàn bộ phần cứng cần chuẩn bị:
 
 | STT | Thiết bị / Linh kiện | Thông số / Chân kết nối trong code | Số lượng | Vai trò trong hệ thống |
 | :-: | :--- | :--- | :-: | :--- |
-| **1** | **Board YoloUNO (ESP32-S3)** | Wi-Fi, BLE, USB-C, 8MB Flash, tích hợp sẵn `LED_PIN (GPIO 48)` & `NeoPixel (GPIO 45)` | **2** *(hoặc 1 nếu demo luân phiên)* | • **Board 1:** Chạy Firmware chính (`T04`, `T06`, `T07`, `T14`) nối với PC Gateway.<br>• **Board 2:** Chạy **Tasmota (`T01`)** hoặc làm Node nhận **ESP-NOW (`T06`)**. |
-| **2** | **Cảm biến nhiệt độ & độ ẩm DHT20** | Giao tiếp I2C (`SDA: GPIO 11`, `SCL: GPIO 12`) | **1–2** | Đo nhiệt độ & độ ẩm không khí cho cả Firmware chính và Tasmota (`T01`). |
+| **1** | **Board YoloUNO (ESP32-S3)** | Wi-Fi, BLE, USB-C, 8MB Flash, tích hợp sẵn `LED_PIN (GPIO 48)` & `NeoPixel (GPIO 45)` | **2** *(hoặc 1 nếu demo luân phiên)* | • **Board 1:** Chạy Firmware chính (`T04`, `T06`, `T07`, `T14`) nối với PC Gateway.<br>• **Board 2:** Chạy Firmware Slave Node làm Node nhận/chấp hành **ESP-NOW (`T06`)**. |
+| **2** | **Cảm biến nhiệt độ & độ ẩm DHT20** | Giao tiếp I2C (`SDA: GPIO 11`, `SCL: GPIO 12`) | **1–2** | Đo nhiệt độ & độ ẩm không khí cho Master/Slave Node. |
 | **3** | **Màn hình LCD 16x2 I2C** | Giao tiếp I2C, địa chỉ **`0x21`** (`33` theo chuẩn Lab 3), nối chung bus `GPIO 11, 12` | **1** | Hiển thị tại chỗ: Nhiệt độ (`T`), Độ ẩm (`H`), `VPD` và nhãn TinyML (`OPT`/`DRY`/`MLD`). |
 | **4** | **Cáp USB Type-C truyền dữ liệu** | **Bắt buộc là cáp Data** *(không dùng cáp chỉ sạc 2 dây)* | **2** | Nạp firmware và truyền Serial JSON (`115200 baud`) lên PC Gateway. |
 | **5** | **Dây nối / Chia cổng I2C (Grove / Breadboard)** | Dây 4-pin PH2.0 (Grove) hoặc dây DuPont + 1 breadboard mini | **1 bộ** | Chia chung chân `GPIO 11 (SDA)`, `GPIO 12 (SCL)`, nguồn (`3.3V`/`5V`), `GND` cho DHT20 và LCD 16x2. |
@@ -86,8 +86,7 @@ python gateway/gateway_service.py
      python tests/latency_tester.py
      ```
    * Copy kết quả `Average Latency`, `Min / Max` điền vào **Bảng 4.2.2** trong `BaoCao_KhungChuan_SmartGreenhouse.md`.
-2. **Test Tasmota (`T01`):** Làm theo hướng dẫn tại `firmware/tasmota_demo/tasmota_guide.md` trên Board thứ 2 (hoặc nạp tạm lên Board 1 sau khi đã quay video xong phần firmware chính) để chụp ảnh Web UI Tasmota hiển thị DHT20.
-3. **Test Local Dashboard (`T10`) & Trợ lý ảo LLM (`N01`):**
+2. **Test Local Dashboard (`T10`) & Trợ lý ảo LLM (`N01`):**
    * Chạy giao diện cục bộ (FastAPI Web Dashboard): `python gateway/web_app.py`
    * Test Trợ lý ảo LLM: `python gateway/llm_assistant.py`
-4. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.
+3. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.

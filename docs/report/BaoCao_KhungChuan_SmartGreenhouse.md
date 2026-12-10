@@ -28,7 +28,7 @@
 
 | STT | Họ và tên | MSSV | Công việc phụ trách | Đóng góp |
 | :-: | :--- | :--- | :--- | :-: |
-| 1 | `[Thành viên 1]` | `[MSSV]` | Phần cứng, node cảm biến I2C/Tasmota (`T01`), giao tiếp ESP-NOW (`T06`), Webserver cục bộ (`T07`) | `33%` |
+| 1 | `[Thành viên 1]` | `[MSSV]` | Phần cứng, node cảm biến I2C, giao tiếp ESP-NOW (`T06`), Webserver cục bộ (`T07`) | `33%` |
 | 2 | `[Thành viên 2]` | `[MSSV]` | Thu thập dữ liệu, huấn luyện TinyML (`T04`, `T05`), Firmware OTA (`T14`), Trợ lý ảo LLM (`N01`) | `33%` |
 | 3 | Nguyễn Hoàng Minh Phú | `[MSSV]` | IoT Gateway PC (`T08`), Gateway AI (`T09`), Local UI (`T10`), Đồng bộ CoreIOT (`T15`), Dashboard (`T11`), RuleChain (`T12`), Notification (`T13`), Kịch bản đo đạc Chương 4 | `34%` |
 
@@ -40,7 +40,7 @@
 
 | Mã | Yếu tố công nghệ | Điểm | Hiện thực | Mục báo cáo | Minh chứng |
 | :-: | :--- | :-: | :-: | :-: | :--- |
-| **T01** | Cảm biến sử dụng giao tiếp I2C trên Tasmota | 0.5 | Có | Mục 3.2.1 | `[Ảnh Web UI Tasmota + video]` |
+| **T01** | Cảm biến sử dụng giao tiếp I2C trên Tasmota | 0.5 | Không | - | - |
 | **T02** | Cảm biến sử dụng giao tiếp Modbus RS485 | 1.0 | Không | - | - |
 | **T03** | Cảm biến sử dụng kết nối BLE với thiết bị khác | 1.5 | Không | - | - |
 | **T04** | Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) | 1.0 | Có | Mục 3.5.3 | `firmware/master_node/src/tinyml_task.cpp` |
@@ -62,9 +62,9 @@
 | :-: | :--- | :-: | :-: | :-: | :--- |
 | **N01** | Trợ lý ảo – LLM | 1.0 | Có | Mục 3.7 | `gateway/llm_assistant.py` |
 | **N06** | Dashboard thiết kế riêng, có detect & record các sự kiện | 1.0 | Có | Mục 3.7 | `gateway/web_app.py`, `gateway/greenhouse_db.py` |
-| **N07** | Tự triển khai (deploy) ThingsBoard trên máy local | 1.0 | Chưa chạy *(Cấu hình sẵn)* | Mục 3.7 | `docker_thingsboard/docker-compose.yml` |
+| **N07** | Tự triển khai (deploy) ThingsBoard trên máy local | 1.0 | Không | - | - |
 
-> **Tổng điểm tự đánh giá:** Công nghệ: **8.0 / 8.0** *(Tổng hiện thực 13.5đ, lấy trần 8.0)* – Nâng cao: **1.0 / 1.0** – Báo cáo: **2.0 / 2.0**.
+> **Tổng điểm tự đánh giá:** Công nghệ: **8.0 / 8.0** *(Tổng hiện thực 13.0đ, lấy trần 8.0)* – Nâng cao: **1.0 / 1.0** – Báo cáo: **2.0 / 2.0**.
 
 ---
 
@@ -129,7 +129,7 @@
 * `[Vẽ cây phân rã các chức năng F01–F07 thành các tác vụ con.]`
 
 ### 2.3. Phân lớp tính năng
-* **2.3.1. Lớp cảm biến:** DHT20 giao tiếp I2C (`GPIO 11 SDA`, `GPIO 12 SCL`), lọc Median 5 mẫu + EMA $\alpha=0.25$; Tasmota demo chạy script Berry `dht20.be` (`T01`).
+* **2.3.1. Lớp cảm biến:** DHT20 giao tiếp I2C (`GPIO 11 SDA`, `GPIO 12 SCL`), lọc Median 5 mẫu + EMA $\alpha=0.25$.
 * **2.3.2. Lớp giao tiếp:** ESP-NOW Broadcast (`T06`) cấu trúc `struct_greenhouse_msg` truyền nhận giữa các node; USB CDC Serial `115200 baud` JSON từng dòng; MQTT (`v1/devices/me/*` và `v1/gateway/*`).
 * **2.3.3. Lớp IoT Gateway:** Python Gateway trên PC (`T08`, `T15`) đọc Serial, lưu đệm SQLite `gateway_buffer.db` khi ngắt mạng, chạy FastAPI Web Dashboard cục bộ (`T10`).
 * **2.3.4. Lớp trí tuệ nhân tạo (Edge AI & Cloud Intelligence):**
@@ -142,7 +142,7 @@
 
 | Tính năng | Mô tả ngắn | Mã công nghệ | Thiết bị / Thành phần |
 | :-: | :--- | :---: | :--- |
-| **F01** | Đo I2C DHT20 trên Tasmota & Firmware lọc nhiễu + LCD | `T01` | YoloUNO + DHT20 + LCD 16x2 |
+| **F01** | Đo I2C DHT20, lọc nhiễu Median + EMA & hiển thị LCD 16x2 | *(Nền tảng cho `T04, T07`)* | YoloUNO + DHT20 + LCD 16x2 |
 | **F02** | Huấn luyện & suy luận TinyML 3 lớp trạng thái cây trồng | `T04, T05` | `ai_training/` $\to$ YoloUNO |
 | **F03** | Truyền tin không dây giữa node cảm biến và node chấp hành | `T06` | ESP32-S3 Nodes (ESP-NOW) |
 | **F04** | Giao diện điều khiển cục bộ qua Wi-Fi AP nội bộ | `T07` | YoloUNO Webserver (`192.168.4.1`) |
@@ -151,13 +151,13 @@
 | **F07** | Cập nhật firmware không dây & trợ lý AI hỏi đáp nông nghiệp | `T14, N01` | ArduinoOTA + Gemini API |
 
 ### 2.5. Công nghệ mới (nếu có)
-* Không sử dụng *(hoặc mô tả FastAPI Web Dashboard / Berry Script trên Tasmota nếu giảng viên yêu cầu giải thích thêm)*.
+* Không sử dụng *(hoặc mô tả FastAPI Web Dashboard nếu giảng viên yêu cầu giải thích thêm)*.
 
 ### 2.6. Danh sách thiết bị phần cứng
 
 | STT | Thiết bị / Linh kiện | Giao tiếp | SL | Vai trò trong hệ thống |
 | :-: | :--- | :--- | :---: | :--- |
-| 1 | YoloUNO (ESP32-S3) | Wi-Fi, BLE, USB-C, I2C | 2 | Node đo + TinyML + Gateway Bridge / Node Tasmota & ESP-NOW |
+| 1 | YoloUNO (ESP32-S3) | Wi-Fi, BLE, USB-C, I2C | 2 | Node đo + TinyML + Gateway Bridge / Slave Node ESP-NOW |
 | 2 | Cảm biến nhiệt độ & độ ẩm DHT20 | I2C (`GPIO 11, 12`) | 1–2 | Thu thập nhiệt độ & độ ẩm không khí nhà kính |
 | 3 | Màn hình LCD 16x2 I2C (`0x21`) | I2C (`GPIO 11, 12`) | 1 | Hiển thị T, RH, VPD và nhãn TinyML tại chỗ |
 | 4 | Module Relay 2 kênh 5V + Quạt & Bơm mini 5V | GPIO Digital | 1 bộ | Cơ cấu chấp hành minh họa tưới & thông gió |
@@ -166,11 +166,11 @@
 ---
 
 ## CHƯƠNG 3. HIỆN THỰC HỆ THỐNG
-*(Chèn ảnh chụp mạch thật, ảnh Serial Monitor, ảnh Web Tasmota, ảnh Dashboard CoreIOT, ảnh RuleChain, ảnh Notification)*
+*(Chèn ảnh chụp mạch thật, ảnh Serial Monitor, ảnh Dashboard CoreIOT, ảnh RuleChain, ảnh Notification)*
 
 * **3.1. Phần cứng và sơ đồ kết nối** (`GPIO 11 SDA`, `GPIO 12 SCL`, `GPIO 48 LED`, `GPIO 45 NeoPixel`)
 * **3.2. Firmware trên thiết bị:**
-  * `3.2.1. Node quan trắc DHT20 trên Tasmota (T01) và FreeRTOS Firmware`
+  * `3.2.1. Node quan trắc DHT20 và FreeRTOS Firmware`
   * `3.2.2. Webserver trên thiết bị (T07)` *(ảnh chụp giao diện `192.168.4.1`)*
 * **3.3. Truyền thông giữa các thiết bị (`T06`):** Cấu trúc gói `struct_greenhouse_msg` và log gửi/nhận ESP-NOW.
 * **3.4. IoT Gateway (`T08`, `T09`, `T10`, `T15`):** Luồng đọc Serial JSON, thuật toán `GreenhouseGatewayAI`, giao diện FastAPI Web Dashboard và cơ chế lưu đệm SQLite `gateway_buffer.db`.
@@ -214,9 +214,9 @@
 ### 3.6. Nền tảng CoreIOT (`T11`, `T12`, `T13`, `T14`)
 * `3.6.1. Device profile (Greenhouse_Profile) và Dashboard (Smart Greenhouse Monitor & Control)`
 * `3.6.2. RuleChain (Check Climate Risk, Create Climate Alarm, Auto Turn On Fan, RPC Request to Device) và Notification Center`
-* `3.6.3. Cập nhật firmware OTA (ArduinoOTA / HTTP OTA)`
+* `3.6.3. Cập nhật firmware OTA (ArduinoOTA)`
 
-### 3.7. Các tính năng nâng cao (`N01`, `N06`, `N07`)
+### 3.7. Các tính năng nâng cao (`N01`, `N06`)
 
 #### 3.7.1. Trợ lý ảo nông nghiệp thông minh Google Gemini LLM (`N01`)
 * **Kiến trúc tích hợp REST API trực tiếp (`gateway/llm_assistant.py`):**
@@ -234,9 +234,6 @@
 
 #### 3.7.2. Giao diện trực quan tùy biến FastAPI và Hệ cơ sở dữ liệu sự kiện (`N06`)
 * Giao diện Web Dashboard cục bộ đa tab (`gateway/web_app.py`, phục vụ tại `http://localhost:8080`) bao gồm 5 phân hệ: `Tổng quan & Điều khiển`, `Node & Cảm biến`, `Biểu đồ & AI` (TinyML & Gateway Forecast 60 phút + trợ lý ảo Gemini LLM), `Tưới & Cảnh báo` (lưu sự kiện SQLite & xuất CSV), và `Hệ thống`.
-
-#### 3.7.3. Triển khai nền tảng CoreIOT / ThingsBoard trên Docker cục bộ (`N07`)
-* Xây dựng cấu hình `docker_thingsboard/docker-compose.yml` sẵn sàng khởi chạy máy chủ ThingsBoard Community Edition cục bộ kèm PostgreSQL để dự phòng khi mất kết nối Internet toàn phần.
 
 ---
 

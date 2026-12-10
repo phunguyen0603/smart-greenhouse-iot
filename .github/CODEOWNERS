@@ -15,7 +15,6 @@
 # Vùng làm việc riêng của từng người (thay @username cho đúng người phụ trách)
 /firmware/master_node/  @phunguyen0603
 /firmware/slave_node/   @phunguyen0603
-/firmware/tasmota_demo/ @phunguyen0603
 
 # Gateway, AI & Tài liệu
 /gateway/               @phunguyen0603

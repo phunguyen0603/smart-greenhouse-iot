@@ -20,7 +20,6 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 
 | Nhóm | Mã | Yếu tố công nghệ | Hiện thực trong đề tài | Vị trí mã nguồn | Điểm |
 | :--- | :---: | :--- | :--- | :--- | :---: |
-| **Cảm biến** | **T01** | Cảm biến I2C trên Tasmota | Nạp Tasmota lên YoloUNO, dùng script Berry `dht20.be` đọc DHT20 I2C, Web UI và gửi telemetry | `firmware/tasmota_demo/` | **0.5** |
 | **TinyML** | **T04** | TinyML suy luận trên thiết bị | Chạy TFLite Micro trên ESP32-S3 phân loại vi khí hậu 3 lớp, chu kỳ 5s | `firmware/master_node/src/tinyml_task.cpp` | **1.0** |
 | | **T05** | Thu thập, train, export TinyML | Script sinh 3.000 mẫu dataset, train Keras, lượng tử hóa và xuất `model.h` | `ai_training/` | **1.0** |
 | **Cục bộ** | **T06** | Giao tiếp không dây ESP-NOW | Truyền telemetry và lệnh điều khiển broadcast/unicast tốc độ cao giữa các node | `firmware/shared/include/espnow_protocol.h`, `firmware/master_node/src/espnow_transport.cpp`, `firmware/slave_node/src/espnow_slave.cpp` | **1.5** |
@@ -32,10 +31,10 @@ Hệ thống **Smart Greenhouse** là giải pháp IoT toàn diện ứng dụng
 | **CoreIOT** | **T11** | Template & Dashboard CoreIOT | Thiết kế Dashboard trực tiếp trên CoreIOT: Gauges, biểu đồ lịch sử, thẻ TinyML/VPD, switch RPC | `app.coreiot.io` | **1.0** |
 | | **T12** | RuleChain CoreIOT | Tự động hóa: Nếu TinyML/Nhiệt/Ẩm cảnh báo rủi ro $\implies$ tự động gửi RPC bật quạt | `app.coreiot.io` | **1.0** |
 | | **T13** | Notification vượt ngưỡng | Cảnh báo tức thời qua CoreIOT Notification Center (Web/Email) & Telegram | `app.coreiot.io` | **0.5** |
-| | **T14** | Cập nhật firmware OTA | Hỗ trợ nạp firmware từ xa qua Wi-Fi bằng ArduinoOTA và HTTP Update | `firmware/master_node/src/ota_service.cpp` | **2.0** |
-| **TỔNG CÔNG NGHỆ** | | *(Lấy trần tối đa 8.0)* | **Tổng điểm các yếu tố đã hiện thực: 13.5 điểm $\implies$ Đạt tối đa** | | **8.0 / 8.0** |
+| | **T14** | Cập nhật firmware OTA | Hỗ trợ nạp firmware từ xa qua Wi-Fi bằng ArduinoOTA | `firmware/master_node/src/ota_service.cpp` | **2.0** |
+| **TỔNG CÔNG NGHỆ** | | *(Lấy trần tối đa 8.0)* | **Tổng điểm các yếu tố đã hiện thực: 13.0 điểm $\implies$ Đạt tối đa** | | **8.0 / 8.0** |
 | **Nâng cao** | **N01** | Trợ lý ảo LLM | Tích hợp Google Gemini AI chẩn đoán sức khỏe cây trồng và tư vấn canh tác | `gateway/llm_assistant.py` | **1.0** |
-| | **N07** | Tự deploy ThingsBoard local | File `docker-compose.yml` triển khai ThingsBoard Community Edition độc lập | `docker_thingsboard/docker-compose.yml` | **(1.0)** |
+| | **N06** | Dashboard thiết kế riêng, detect & record sự kiện | Dashboard FastAPI đa vùng kết hợp phát hiện và lưu lịch sử sự kiện/cảnh báo vào SQLite | `gateway/web_app.py`, `gateway/greenhouse_db.py` | **1.0** |
 | **Báo cáo** | - | Báo cáo chuẩn mẫu | 6 chương đầy đủ minh chứng, bảng tự đánh giá, trích dẫn $\ge 5$ tài liệu IEEE | `docs/report/BaoCao_KhungChuan_SmartGreenhouse.md` | **2.0 / 2.0** |
 | **TỔNG KẾT** | | | **ĐẠT ĐIỂM TỐI ĐA** | | **10.0 / 10.0** |
 
@@ -65,14 +64,11 @@ Assignment/
 │   │   ├── platformio.ini               # Trỏ boards_dir & lib_extra_dirs về ../shared
 │   │   ├── include/                     # global.h, greenhouse_profile.h, *_task.h, model.h
 │   │   └── src/                         # main.cpp, sensor_lcd_task, tinyml_task, webserver_task, espnow_transport, ota_service
-│   ├── slave_node/                      # [Người 2] Firmware Slave Node (ESP32 / YoloUNO)
-│   │   ├── platformio.ini               # Hỗ trợ cả esp32dev và yolo_uno, trỏ về ../shared
-│   │   ├── include/                     # slave_config.h, hardware_manager.h, espnow_slave.h
-│   │   ├── src/                         # main.cpp, hardware_manager.cpp, espnow_slave.cpp
-│   │   └── README.md                    # Hướng dẫn đấu nối & ghép đôi
-│   └── tasmota_demo/                    # [T01] Script Berry & cấu hình Tasmota
-│       ├── dht20.be                     # Script Berry đọc DHT20 qua I2C
-│       └── tasmota_guide.md             # Hướng dẫn nạp và minh chứng T01
+│   └── slave_node/                      # [Người 2] Firmware Slave Node (ESP32 / YoloUNO)
+│       ├── platformio.ini               # Hỗ trợ cả esp32dev và yolo_uno, trỏ về ../shared
+│       ├── include/                     # slave_config.h, hardware_manager.h, espnow_slave.h
+│       ├── src/                         # main.cpp, hardware_manager.cpp, espnow_slave.cpp
+│       └── README.md                    # Hướng dẫn đấu nối & ghép đôi
 ├── gateway/                             # [T08, T09, T10, T15, N01, N06] IoT Gateway Python trên PC
 │   ├── config.example.yaml              # Mẫu cấu hình (copy thành config.yaml để điền Token)
 │   ├── config.yaml                      # Cấu hình thật (được bỏ qua trong .gitignore)
@@ -87,8 +83,6 @@ Assignment/
 │   ├── web/                             # Giao diện frontend tĩnh (HTML, CSS, JS, Charts)
 │   ├── llm_assistant.py                 # [N01] Trợ lý ảo AI Gemini chẩn đoán sức khỏe nhà kính
 │   └── requirements.txt                 # Danh sách thư viện Python
-├── docker_thingsboard/                  # [N07] Tự triển khai ThingsBoard Local
-│   └── docker-compose.yml               # Docker Compose ThingsBoard CE & PostgreSQL
 ├── tests/                               # [Chương 4 Báo cáo & QA] Đo đạc và kiểm thử
 │   ├── benchmark_tinyml.py              # Đánh giá Accuracy, Latency, F1-Score
 │   ├── latency_tester.py                # Đo độ trễ MQTT QoS=1 lên CoreIOT

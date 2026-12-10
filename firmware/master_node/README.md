@@ -14,7 +14,7 @@ Thư mục này chứa toàn bộ mã nguồn Firmware dành cho **Master Node (
 | `src/tinyml_task.cpp` | Suy luận TensorFlow Lite Micro (`include/model.h`) phân loại 3 trạng thái vi khí hậu |
 | `src/webserver_task.cpp` | SoftAP `SmartGreenhouse-AP` + Captive Portal (DNS 53) + Web Dashboard local & quản lý kết nạp Slave |
 | `src/espnow_transport.cpp` | Điều phối ESP-NOW, hàng đợi chờ duyệt, lưu danh sách Slave vào Flash NVS (`master_cfg`) |
-| `src/ota_service.cpp` | Cập nhật firmware từ xa qua ArduinoOTA và HTTP OTA (`T14`) |
+| `src/ota_service.cpp` | Cập nhật firmware từ xa qua ArduinoOTA qua Wi-Fi (`T14`) |
 
 ---
 

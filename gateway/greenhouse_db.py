@@ -293,7 +293,6 @@ class GreenhouseStore:
                 "INSERT INTO topology_masters (master_id, gateway_id, name, mac_addr, protocol, status) VALUES (?, ?, ?, ?, ?, ?)",
                 [
                     ("MASTER-ZONE-A", "GW-PC-01", "YoloUNO Master Zone A", "AA:BB:CC:11:22:01", "USB Serial (115200)", "ACTIVE"),
-                    ("MASTER-ZONE-B", "GW-PC-01", "YoloUNO Master Zone B", "AA:BB:CC:11:22:02", "Wi-Fi MQTT Bridge", "STANDBY"),
                 ],
             )
             conn.executemany(
@@ -301,7 +300,6 @@ class GreenhouseStore:
                 [
                     ("YoloUNO_Node1", "MASTER-ZONE-A", "Zone A Climate & TinyML Node", "AA:BB:CC:11:22:01", "I2C + TinyML", "Sensor + Actuator", "ONLINE"),
                     ("Node_Relay_A2", "MASTER-ZONE-A", "Zone A Irrigation & Fan Relay", "AA:BB:CC:11:22:12", "ESP-NOW", "Actuator", "ONLINE"),
-                    ("Node_Roof_Tasmota", "MASTER-ZONE-B", "Roof DHT20 Tasmota Node", "AA:BB:CC:11:22:21", "I2C Tasmota", "Sensor", "ONLINE"),
                 ],
             )
 

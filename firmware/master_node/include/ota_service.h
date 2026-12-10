@@ -7,6 +7,5 @@
 
 void setup_ota();
 void ota_task(void *pvParameters);
-bool perform_http_ota(const char* firmware_url);
 
 #endif // __OTA_SERVICE_H__

@@ -42,7 +42,8 @@ def test_web_dashboard_routes_and_lifecycle():
         ]:
             assert tab_lbl in html, f"Missing expected UI text: {tab_lbl}"
 
-        assert "/static/app.js?v=4" in html
+        assert "/static/app.js?v=5" in html
+        assert "ctrl-authority-pill" in html
         assert client.get("/static/styles.css").status_code == 200
         assert client.get("/static/charts.js").status_code == 200
         r_app_js = client.get("/static/app.js")
@@ -142,8 +143,50 @@ def test_web_dashboard_routes_and_lifecycle():
         assert client.post("/api/preferences", json={"refresh_sec": 1}).status_code == 200
         assert client.get("/api/snapshot?hours=1").json()["preferences"]["refresh_sec"] == 1
 
-        # Control mode AUTO -> Slave Grow Light command reconciliation & EMERGENCY_STOP forces MANUAL
-        assert client.post("/api/control-mode", json={"mode": "AUTO"}).status_code == 200
+        # Control mode -> AUTO_CLOUD / AUTO_EDGE_FALLBACK transitions & EMERGENCY_STOP forces MANUAL
+        assert d_live["connection"]["control_authority"] == "MANUAL"
+        r_auto = client.post("/api/control-mode", json={"mode": "AUTO"})
+        assert r_auto.status_code == 200
+        assert r_auto.json()["control_authority"] == "AUTO_CLOUD"
+
+        store.update_system_status(
+            serial_connected=True,
+            serial_ready=True,
+            serial_port="COM17",
+            mqtt_connected=True,
+            coreiot_broker="app.coreiot.io:1883",
+            coreiot_mode="DIRECT_DEVICE",
+            require_hardware=True,
+            master_caps=1 | 2 | 4 | 8 | 16,
+            master_soil=58.2,
+            master_fan_state=True,
+            master_fan_speed=50,
+            master_pump_state=False,
+            master_lcd_state=True,
+            master_light_state=True,
+            control_authority="AUTO_CLOUD",
+        )
+        assert client.get("/api/snapshot").json()["connection"]["control_authority"] == "AUTO_CLOUD"
+
+        store.update_system_status(
+            serial_connected=True,
+            serial_ready=True,
+            serial_port="COM17",
+            mqtt_connected=False,
+            coreiot_broker="app.coreiot.io:1883",
+            coreiot_mode="DIRECT_DEVICE",
+            require_hardware=True,
+            master_caps=1 | 2 | 4 | 8 | 16,
+            master_soil=58.2,
+            master_fan_state=True,
+            master_fan_speed=50,
+            master_pump_state=False,
+            master_lcd_state=True,
+            master_light_state=True,
+            control_authority="AUTO_EDGE_FALLBACK",
+        )
+        assert client.get("/api/snapshot").json()["connection"]["control_authority"] == "AUTO_EDGE_FALLBACK"
+
         cmd_slave_light = client.post(
             "/api/command",
             json={"node_id": "10:20:BA:11:22:33", "method": "SLAVE_CMD", "params": {"mac": "10:20:BA:11:22:33", "target": "light", "state": 1}},
@@ -167,7 +210,9 @@ def test_web_dashboard_routes_and_lifecycle():
             json={"node_id": "ALL_NODES", "method": "EMERGENCY_STOP", "params": {"all_off": True}, "switch_manual": True},
         )
         assert cmd_estop.status_code == 200
-        assert client.get("/api/snapshot").json()["preferences"]["control_mode"] == "MANUAL"
+        snap_after_estop = client.get("/api/snapshot").json()
+        assert snap_after_estop["preferences"]["control_mode"] == "MANUAL"
+        assert snap_after_estop["connection"]["control_authority"] == "MANUAL"
 
         # 5. Irrigation Rules CRUD + Toggle
         r_irr = client.post(

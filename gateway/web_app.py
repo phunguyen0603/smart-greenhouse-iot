@@ -55,6 +55,19 @@ def _caps_to_list(mask: int) -> list[str]:
     return [name for name, bit in CAPABILITY_FLAGS.items() if int(mask or 0) & bit]
 
 
+def _resolve_display_authority(control_mode: str, sys_status: dict, demo_mode: bool) -> str:
+    mode = str(control_mode or "MANUAL").strip().upper()
+    if mode != "AUTO":
+        return "MANUAL"
+    if demo_mode:
+        return "AUTO_CLOUD"
+    if sys_status.get("gateway_online"):
+        auth = str(sys_status.get("control_authority") or "").strip().upper()
+        if auth in ("AUTO_CLOUD", "AUTO_EDGE_FALLBACK"):
+            return auth
+    return "AUTO_CLOUD" if sys_status.get("mqtt_connected") else "AUTO_EDGE_FALLBACK"
+
+
 def _safe_float(val: Any) -> Optional[float]:
     if val is None:
         return None
@@ -491,6 +504,7 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
                 "mqtt_connected": bool(sys_status.get("mqtt_connected")),
                 "coreiot_broker": sys_status.get("coreiot_broker") or cfg.get("coreiot", {}).get("broker", "app.coreiot.io"),
                 "offline_buffer_count": store.count_offline_packets(),
+                "control_authority": _resolve_display_authority(prefs["control_mode"], sys_status, demo_mode),
             },
             "preferences": prefs,
             "zones": zones,
@@ -548,7 +562,8 @@ def create_app(db_path: Optional[str] = None) -> FastAPI:
             raise HTTPException(status_code=400, detail="Chế độ điều khiển phải là AUTO hoặc MANUAL.")
         store.set_preference("control_mode", mode)
         store.record_event("Gateway", "SYSTEM", "CONTROL_MODE_CHANGE", "INFO", f"Operator switched actuation mode to {mode}.")
-        return {"ok": True, "control_mode": mode}
+        auth = _resolve_display_authority(mode, store.get_system_status(stale_ms=10000), False)
+        return {"ok": True, "control_mode": mode, "control_authority": auth}
 
     @app.post("/api/preferences")
     def post_preferences(req: PreferencesRequest):

@@ -157,7 +157,8 @@ class GreenhouseStore:
                     master_lcd_state INTEGER DEFAULT 1,
                     master_light_state INTEGER DEFAULT 0,
                     master_rs485_json TEXT DEFAULT '',
-                    active_source TEXT DEFAULT ''
+                    active_source TEXT DEFAULT '',
+                    control_authority TEXT DEFAULT 'MANUAL'
                 );
 
                 CREATE TABLE IF NOT EXISTS node_telemetry_history (
@@ -270,6 +271,7 @@ class GreenhouseStore:
                 ("master_light_state", "INTEGER DEFAULT 0"),
                 ("master_rs485_json", "TEXT DEFAULT ''"),
                 ("active_source", "TEXT DEFAULT ''"),
+                ("control_authority", "TEXT DEFAULT 'MANUAL'"),
             ]:
                 if col_name not in sys_cols:
                     conn.execute(f"ALTER TABLE system_status ADD COLUMN {col_name} {col_def}")
@@ -800,9 +802,11 @@ class GreenhouseStore:
         master_light_state: bool = False,
         master_rs485: dict = None,
         active_source: str = "",
+        control_authority: str = "MANUAL",
     ):
         now_ms = int(time.time() * 1000)
         master_rs485_json = self._serialize_rs485(master_rs485)
+        auth_val = str(control_authority or "MANUAL").strip().upper()
         with self._lock, self._connect() as conn:
             conn.execute(
                 """
@@ -811,8 +815,8 @@ class GreenhouseStore:
                     serial_port, mqtt_connected, coreiot_broker, coreiot_mode, require_hardware,
                     master_caps, master_soil, master_lux, master_co2, master_fan_state, master_fan_speed,
                     master_pump_state, master_lcd_state, master_light_state,
-                    master_rs485_json, active_source
-                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    master_rs485_json, active_source, control_authority
+                ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     now_ms,
@@ -834,6 +838,7 @@ class GreenhouseStore:
                     int(bool(master_light_state)),
                     master_rs485_json,
                     active_source or "",
+                    auth_val,
                 ),
             )
 
@@ -863,6 +868,7 @@ class GreenhouseStore:
                     "master_light_state": False,
                     "master_rs485": None,
                     "active_source": "",
+                    "control_authority": "MANUAL",
                 }
             d = dict(row)
             age_ms = max(0, now_ms - int(d["gateway_alive_ms"]))
@@ -888,6 +894,7 @@ class GreenhouseStore:
                 "master_light_state": bool(d.get("master_light_state", 0)),
                 "master_rs485": self._parse_rs485(d.get("master_rs485_json")),
                 "active_source": d.get("active_source", "") or "",
+                "control_authority": str(d.get("control_authority") or "MANUAL").strip().upper(),
             }
 
     # ---------------- Irrigation Rules & Logs ----------------

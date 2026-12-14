@@ -565,6 +565,184 @@ def test_rs485_air_auto_classification():
     print("[PASS] test_rs485_air_auto_classification")
 
 
+def test_single_control_authority_fsm():
+    import json
+    import gateway_service
+
+    class DummySerial:
+        is_open = True
+
+    class DummyMqtt:
+        def __init__(self):
+            self.published = []
+
+        def publish(self, topic, payload, qos=1):
+            self.published.append((topic, json.loads(payload), qos))
+            return type("PubRes", (), {"rc": 0})()
+
+    tmp_dir = tempfile.mkdtemp(prefix="gh_auth_fsm_")
+    orig_store = gateway_service.store
+    orig_connected = gateway_service.is_connected
+    orig_disconn = gateway_service.mqtt_disconnected_since
+    orig_last_auth = gateway_service._last_control_authority
+    orig_last_sync = gateway_service._last_synced_mode_tuple
+    orig_ser_conn = gateway_service.serial_conn
+    orig_ser_ready = gateway_service.serial_ready_data
+    orig_act = dict(gateway_service.actuator_state)
+    orig_data = dict(gateway_service.latest_data)
+    orig_cli_ts = dict(gateway_service.last_climate_auto_ts)
+    orig_shutoffs = dict(gateway_service.active_irrigation_shutoffs)
+    orig_mqtt = gateway_service.mqtt_client
+    orig_send_serial = gateway_service.send_serial_command
+
+    sent_cmds = []
+    dummy_mqtt = DummyMqtt()
+
+    try:
+        db_path = os.path.join(tmp_dir, "auth_fsm.db")
+        store = GreenhouseStore(db_path)
+        gateway_service.store = store
+        gateway_service.serial_conn = DummySerial()
+        gateway_service.serial_ready_data = True
+        gateway_service.mqtt_client = dummy_mqtt
+        gateway_service.last_climate_auto_ts.clear()
+        gateway_service.active_irrigation_shutoffs.clear()
+        gateway_service._last_control_authority = None
+        gateway_service._last_synced_mode_tuple = None
+        gateway_service.send_serial_command = lambda cmd: sent_cmds.append(cmd) or True
+
+        gateway_service.actuator_state.update({"fan": False, "fan_speed": 0, "pump": False, "lcd": True, "light": False})
+        gateway_service.latest_data.update({
+            "master_caps": 1 | 4 | 8 | 16,
+            "temp": 36.0,
+            "humidity": 38.0,
+            "soil": 22.0,
+            "ai_state": 1,
+            "zone_ai_state": 1,
+            "zone_states": {"ZONE_A": {"ai_state": 1, "ai_state_str": "HEAT_STRESS_DRY"}},
+        })
+        store.upsert_irrigation_rule(
+            name="Fallback Soil Rule",
+            target_mac="MASTER",
+            moisture_threshold=40.0,
+            duration_sec=8,
+            cooldown_min=1,
+            auto_mode=True,
+            enabled=True,
+        )
+
+        # 1. MANUAL -> local auto disabled, RuleChain-tagged RPC rejected
+        store.set_preference("control_mode", "MANUAL")
+        gateway_service.is_connected = True
+        gateway_service.mqtt_disconnected_since = None
+        assert gateway_service.compute_control_authority() == "MANUAL"
+        gateway_service.evaluate_irrigation_automation()
+        gateway_service.evaluate_climate_automation()
+        assert sent_cmds == []
+        rc_rej = gateway_service.handle_rpc_command("setStateFAN", {"value": 80, "source": "rulechain"})
+        assert isinstance(rc_rej, dict) and rc_rej.get("ignored") is True
+        assert sent_cmds == []
+
+        # 2. AUTO + Online -> AUTO_CLOUD (Cloud RuleChain authoritative; Gateway frozen)
+        store.set_preference("control_mode", "AUTO")
+        auth = gateway_service.reconcile_control_authority(dummy_mqtt)
+        assert auth == "AUTO_CLOUD"
+        assert any(
+            isinstance(p, dict) and (p.get("control_mode") == "AUTO" or any(v.get("control_mode") == "AUTO" for v in p.values() if isinstance(v, dict)))
+            for _, p, _ in dummy_mqtt.published
+        )
+        gateway_service.evaluate_irrigation_automation()
+        gateway_service.evaluate_climate_automation()
+        assert sent_cmds == []
+        rc_ok = gateway_service.handle_rpc_command("setStateFAN", {"value": 80, "source": "rulechain"})
+        assert rc_ok is True and "FAN_PWM|80" in sent_cmds
+        sent_cmds.clear()
+
+        # 3. AUTO + Offline < grace (5s) -> still AUTO_CLOUD (hysteresis prevents flapping)
+        gateway_service.is_connected = False
+        now_s = time.time()
+        gateway_service.mqtt_disconnected_since = now_s - 5.0
+        assert gateway_service.compute_control_authority(now_s) == "AUTO_CLOUD"
+        assert gateway_service.reconcile_control_authority(dummy_mqtt, now_s=now_s) == "AUTO_CLOUD"
+        gateway_service.evaluate_climate_automation()
+        assert sent_cmds == []
+
+        # 4. AUTO + Offline >= grace -> AUTO_EDGE_FALLBACK (logs event & takes local control)
+        gateway_service.mqtt_disconnected_since = time.time() - (gateway_service.OFFLINE_FALLBACK_GRACE_SEC + 5.0)
+        assert gateway_service.reconcile_control_authority(dummy_mqtt) == "AUTO_EDGE_FALLBACK"
+        ev_types = [e["event_type"] for e in store.get_events(limit=20)]
+        assert "EDGE_FALLBACK_ACTIVE" in ev_types
+
+        gateway_service.last_climate_auto_ts.clear()
+        gateway_service.evaluate_climate_automation()
+        assert "FAN_PWM|100" in sent_cmds
+        assert "PUMP_ON" in sent_cmds
+        sent_cmds.clear()
+
+        gateway_service.evaluate_irrigation_automation()
+        assert "PUMP_ON" in sent_cmds and "MASTER" in gateway_service.active_irrigation_shutoffs
+        sent_cmds.clear()
+
+        # Verify safety irrigation timer shutoff ALWAYS executes even after switching to MANUAL
+        gateway_service.active_irrigation_shutoffs["MASTER"]["stop_ts"] = time.time() - 1.0
+        store.set_preference("control_mode", "MANUAL")
+        gateway_service.evaluate_irrigation_automation()
+        assert "PUMP_OFF" in sent_cmds and "MASTER" not in gateway_service.active_irrigation_shutoffs
+        sent_cmds.clear()
+
+        # 5. Reconnect -> restores AUTO_CLOUD & logs CLOUD_AUTHORITY_RESTORED
+        store.set_preference("control_mode", "AUTO")
+        gateway_service.is_connected = True
+        gateway_service.mqtt_disconnected_since = None
+        assert gateway_service.reconcile_control_authority(dummy_mqtt) == "AUTO_CLOUD"
+        ev_types2 = [e["event_type"] for e in store.get_events(limit=20)]
+        assert "CLOUD_AUTHORITY_RESTORED" in ev_types2
+        gateway_service.last_climate_auto_ts.clear()
+        gateway_service.evaluate_climate_automation()
+        assert sent_cmds == []
+
+        # 6. Bidirectional mode sync: RPC + Shared Attributes (Direct & Gateway Sync)
+        assert gateway_service.handle_rpc_command("setControlMode", "MANUAL") == "MANUAL"
+        assert gateway_service.handle_rpc_command("getControlMode", None) == "MANUAL"
+        assert gateway_service.handle_rpc_command("setAutoMode", True) is True
+        assert gateway_service.get_control_mode() == "AUTO"
+
+        msg_direct = type("MqttMsg", (), {"topic": "v1/devices/me/attributes", "payload": json.dumps({"control_mode": "MANUAL"}).encode()})()
+        gateway_service.on_message(dummy_mqtt, None, msg_direct)
+        assert gateway_service.get_control_mode() == "MANUAL"
+
+        msg_gw = type(
+            "MqttMsg",
+            (),
+            {
+                "topic": "v1/gateway/attributes",
+                "payload": json.dumps({"device": gateway_service.SUB_DEVICE_NAME, "data": {"control_mode": "AUTO"}}).encode(),
+            },
+        )()
+        gateway_service.on_message(dummy_mqtt, None, msg_gw)
+        assert gateway_service.get_control_mode() == "AUTO"
+    finally:
+        gateway_service.store = orig_store
+        gateway_service.is_connected = orig_connected
+        gateway_service.mqtt_disconnected_since = orig_disconn
+        gateway_service._last_control_authority = orig_last_auth
+        gateway_service._last_synced_mode_tuple = orig_last_sync
+        gateway_service.serial_conn = orig_ser_conn
+        gateway_service.serial_ready_data = orig_ser_ready
+        gateway_service.actuator_state.clear()
+        gateway_service.actuator_state.update(orig_act)
+        gateway_service.latest_data.clear()
+        gateway_service.latest_data.update(orig_data)
+        gateway_service.last_climate_auto_ts.clear()
+        gateway_service.last_climate_auto_ts.update(orig_cli_ts)
+        gateway_service.active_irrigation_shutoffs.clear()
+        gateway_service.active_irrigation_shutoffs.update(orig_shutoffs)
+        gateway_service.mqtt_client = orig_mqtt
+        gateway_service.send_serial_command = orig_send_serial
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    print("[PASS] test_single_control_authority_fsm")
+
+
 if __name__ == "__main__":
     test_store_lifecycle()
     test_config_and_demo_data()
@@ -572,4 +750,5 @@ if __name__ == "__main__":
     test_zones_ext_i2c_rs485_role_and_estop()
     test_gateway_serial_line_processing()
     test_rs485_air_auto_classification()
+    test_single_control_authority_fsm()
     print("ALL_GREENHOUSE_OS_QA_PASSED")

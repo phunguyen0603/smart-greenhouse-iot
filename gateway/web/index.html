@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=4" />
+  <link rel="stylesheet" href="/static/styles.css?v=5" />
 </head>
 <body>
   <header class="topbar">
@@ -84,6 +84,7 @@
             <button type="button" id="ctrl-mode-manual" class="seg-btn active" data-mode="MANUAL">THỦ CÔNG</button>
             <button type="button" id="ctrl-mode-auto" class="seg-btn" data-mode="AUTO">TỰ ĐỘNG</button>
           </div>
+          <span id="ctrl-authority-pill" class="pill pill-muted" title="Chủ quyền điều khiển tự động hiện hành (Single Control Authority)">Chủ quyền: Thủ công</span>
         </div>
       </div>
 
@@ -360,7 +361,7 @@
       <div class="section-header" style="margin-top:0;">
         <div>
           <h2 class="section-title">Quy tắc Tưới tự động</h2>
-          <p class="section-subtitle">Cài đặt ngưỡng độ ẩm đất hoặc lịch hẹn giờ hằng ngày (tự động thực thi qua PC Gateway).</p>
+          <p class="section-subtitle">Cài đặt ngưỡng độ ẩm đất hoặc lịch hẹn giờ (đồng bộ ngưỡng lên CoreIOT khi Online; Gateway tự động chạy dự phòng tại biên khi mất kết nối CoreIOT > 15s ở chế độ AUTO).</p>
         </div>
         <div class="toolbar-group">
           <span class="pill pill-ok">Đang bật: <strong id="irr-enabled-cnt" class="mono">0/0</strong></span>
@@ -651,7 +652,7 @@
 
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/static/charts.js?v=4"></script>
-  <script src="/static/app.js?v=4"></script>
+  <script src="/static/charts.js?v=5"></script>
+  <script src="/static/app.js?v=5"></script>
 </body>
 </html>

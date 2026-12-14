@@ -174,7 +174,7 @@
         method: "POST",
         body: JSON.stringify({ mode }),
       });
-      showToast(mode === "AUTO" ? "Đã bật chế độ TỰ ĐỘNG (AI & Quy tắc tưới)." : "Đã chuyển sang chế độ THỦ CÔNG.");
+      showToast(mode === "AUTO" ? "Đã bật chế độ TỰ ĐỘNG (CoreIOT RuleChain chính · Dự phòng biên khi mất mạng)." : "Đã chuyển sang chế độ THỦ CÔNG (Người vận hành làm chủ).");
       await refreshSnapshot(true);
     } catch (err) {
       showToast(err.message, "danger");
@@ -258,10 +258,25 @@
     $("ov-updated-at").textContent = latest.updated_at_str || "--:--:--";
 
     const isAuto = prefs.control_mode === "AUTO";
+    const authority = (snap.connection && snap.connection.control_authority) || (isAuto ? "AUTO_CLOUD" : "MANUAL");
     $("ctrl-mode-manual").classList.toggle("active", !isAuto);
     $("ctrl-mode-auto").classList.toggle("active", isAuto);
     $("ctrl-mode-manual").disabled = Boolean(prefs.demo_mode);
     $("ctrl-mode-auto").disabled = Boolean(prefs.demo_mode);
+
+    const authPill = $("ctrl-authority-pill");
+    if (authPill) {
+      if (authority === "AUTO_EDGE_FALLBACK") {
+        authPill.className = "pill pill-warn";
+        authPill.textContent = "Chủ quyền: Dự phòng Biên (Offline)";
+      } else if (authority === "AUTO_CLOUD") {
+        authPill.className = "pill pill-info";
+        authPill.textContent = "Chủ quyền: CoreIOT RuleChain";
+      } else {
+        authPill.className = "pill pill-muted";
+        authPill.textContent = "Chủ quyền: Thủ công";
+      }
+    }
 
     if (latest.has_valid_climate && typeof latest.temperature === "number") {
       $("kpi-temp").textContent = latest.temperature.toFixed(1);
@@ -464,14 +479,17 @@
     const prefs = snap.preferences || {};
     const demoMode = Boolean(prefs.demo_mode);
     const isAuto = prefs.control_mode === "AUTO";
+    const authority = (snap.connection && snap.connection.control_authority) || (isAuto ? "AUTO_CLOUD" : "MANUAL");
     const slaves = snap.slaves || [];
     const activeZoneId = snap.active_zone ? snap.active_zone.zone_id : prefs.active_zone;
 
     $("ov-ctrl-hint").textContent = demoMode
       ? "Chế độ Demo đang bật — các nút điều khiển phần cứng tạm khóa để bảo vệ thiết bị."
+      : authority === "AUTO_EDGE_FALLBACK"
+      ? "Mất kết nối CoreIOT > 15s — Gateway đang tạm giữ quyền dự phòng tại biên (TinyML & quy tắc tưới) để bảo vệ cây. Chuyển sang THỦ CÔNG để điều khiển tay."
       : isAuto
-      ? "Chế độ TỰ ĐỘNG đang bật — Gateway tự điều chỉnh quạt & bơm. Chuyển sang THỦ CÔNG để điều khiển tay."
-      : "Chế độ THỦ CÔNG đang bật — bạn có toàn quyền bật/tắt Master và từng ESP-NOW Slave.";
+      ? "Chế độ TỰ ĐỘNG (Cloud) — CoreIOT RuleChain đang nắm quyền điều phối quạt & bơm (Gateway không can thiệp chồng lệnh). Chuyển sang THỦ CÔNG để điều khiển tay."
+      : "Chế độ THỦ CÔNG đang bật — bạn có toàn quyền bật/tắt Master và từng ESP-NOW Slave trên cả Local Dashboard và CoreIOT.";
 
     const zoneSlaves =
       (snap.zones || []).length > 1 && !demoMode

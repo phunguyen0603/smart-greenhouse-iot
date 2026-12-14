@@ -30,55 +30,58 @@ def calculate_vpd(temp_c, rh_percent):
 def generate_sample(target_class):
     if target_class == 0:  # OPTIMAL
         while True:
-            temp = random.uniform(20.0, 32.0)
-            rh = random.uniform(46.0, 84.0)
+            temp = random.uniform(19.5, 32.5)
+            rh = random.uniform(44.5, 86.0)
             if 0.45 <= calculate_vpd(temp, rh) <= 1.80:
                 break
-        delta_t = random.uniform(-0.4, 0.4)
-        delta_rh = random.uniform(-1.2, 1.2)
+        delta_t = random.uniform(-0.55, 0.55)
+        delta_rh = random.uniform(-1.4, 1.4)
     elif target_class == 1:  # HEAT_STRESS_DRY
         mode = random.choice(["overheat", "extreme_dry", "hot_and_dry", "dynamic_surge"])
         if mode == "overheat":
-            temp = random.uniform(33.2, 44.0)
-            rh = random.uniform(30.0, 75.0)
-            delta_t = random.uniform(0.0, 2.0)
-            delta_rh = random.uniform(-2.5, 0.0)
+            temp = random.uniform(32.5, 44.0)
+            rh = random.uniform(28.0, 78.0)
+            delta_t = random.uniform(-0.1, 2.0)
+            delta_rh = random.uniform(-2.5, 0.2)
         elif mode == "extreme_dry":
             while True:
-                temp = random.uniform(24.0, 32.5)
-                rh = random.uniform(18.0, 41.0)
-                if calculate_vpd(temp, rh) > 1.80 or rh < 42.0:
+                temp = random.uniform(23.5, 32.8)
+                rh = random.uniform(18.0, 44.5)
+                if calculate_vpd(temp, rh) > 1.75 or rh < 44.0:
                     break
-            delta_t = random.uniform(0.0, 1.5)
-            delta_rh = random.uniform(-2.5, 0.0)
+            delta_t = random.uniform(-0.1, 1.5)
+            delta_rh = random.uniform(-2.5, 0.2)
         elif mode == "dynamic_surge":
-            temp = random.uniform(26.0, 32.0)
-            rh = random.uniform(45.0, 75.0)
-            delta_t = random.uniform(1.1, 2.6)
-            delta_rh = random.uniform(-3.6, -1.2)
+            temp = random.uniform(25.5, 32.5)
+            rh = random.uniform(44.5, 78.0)
+            delta_t = random.uniform(0.85, 2.6)
+            delta_rh = random.uniform(-3.6, -0.9)
         else:
-            temp = random.uniform(33.0, 44.0)
-            rh = random.uniform(18.0, 50.0)
-            delta_t = random.uniform(0.2, 2.5)
-            delta_rh = random.uniform(-3.5, -0.2)
+            temp = random.uniform(32.5, 44.0)
+            rh = random.uniform(18.0, 52.0)
+            delta_t = random.uniform(0.1, 2.5)
+            delta_rh = random.uniform(-3.5, 0.0)
     else:  # DISEASE_MOLD_RISK
         while True:
-            temp = random.uniform(10.0, 31.5)
-            rh = random.uniform(88.5, 99.5)
-            if rh >= 88.0 or calculate_vpd(temp, rh) < 0.45:
+            temp = random.uniform(10.0, 32.0)
+            rh = random.uniform(86.0, 99.5)
+            if rh >= 86.0 or calculate_vpd(temp, rh) < 0.48:
                 break
-        delta_t = random.uniform(-2.0, 0.3)
-        delta_rh = random.uniform(0.0, 3.0)
+        delta_t = random.uniform(-2.0, 0.4)
+        delta_rh = random.uniform(-0.2, 3.0)
 
-    # Add minor sensor noise
-    temp += random.gauss(0, 0.15)
-    rh += random.gauss(0, 0.4)
+    # Add realistic DHT20 datasheet measurement noise (~±0.5°C, ±2-3% RH) & finite-difference drift
+    temp += random.gauss(0, 0.55)
+    rh += random.gauss(0, 2.2)
+    delta_t += random.gauss(0, 0.18)
+    delta_rh += random.gauss(0, 0.55)
     rh = max(10.0, min(100.0, rh))
 
     vpd = calculate_vpd(temp, rh)
     return round(temp, 2), round(rh, 2), round(delta_t, 2), round(delta_rh, 2), round(vpd, 3), target_class
 
-def generate_dataset(output_path, num_samples=3000):
+def generate_dataset(output_path, num_samples=3000, seed=42):
+    random.seed(seed)
     samples_per_class = num_samples // 3
     data = []
 

@@ -14,6 +14,7 @@ import time
 import numpy as np
 import pandas as pd
 from sklearn.metrics import classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
 import tensorflow as tf
 
 def run_benchmark():
@@ -55,9 +56,10 @@ def run_benchmark():
     X = df[["temp", "humidity", "delta_temp", "delta_humidity"]].values.astype(np.float32)
     y_true = df["label"].values.astype(np.int32)
 
-    # Run on last 600 samples as holdout test
-    X_test_raw = X[-600:]
-    y_test = y_true[-600:]
+    # Use the exact stratified holdout split as train_tinyml.py (zero train/test leakage)
+    _, X_test_raw, _, y_test = train_test_split(
+        X, y_true, test_size=0.2, random_state=42, stratify=y_true
+    )
 
     # Apply standardization
     means_arr = np.array(scaler_means, dtype=np.float32)

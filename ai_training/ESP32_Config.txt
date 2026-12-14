@@ -1,14 +1,14 @@
 === THONG SO CHUAN HOA STANDARDSCALER CHO ESP32-S3 ===
 
 1. Tham so Mean va Std do StandardScaler cung cap:
-float temp_mean = 26.3626;
-float temp_std  = 7.3760;
-float humi_mean = 68.2645;
-float humi_std  = 23.3049;
-float delta_temp_mean = 0.1216;
-float delta_temp_std  = 1.0470;
-float delta_humi_mean = -0.0778;
-float delta_humi_std  = 1.5730;
+float temp_mean = 26.6729;
+float temp_std  = 7.4229;
+float humi_mean = 67.9600;
+float humi_std  = 23.0105;
+float delta_temp_mean = 0.1108;
+float delta_temp_std  = 1.0015;
+float delta_humi_mean = -0.0713;
+float delta_humi_std  = 1.6457;
 
 2. Cong thuc chuan hoa truoc khi Invoke():
 input->data.f[0] = (glob_temperature - temp_mean) / temp_std;

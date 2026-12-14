@@ -68,11 +68,13 @@ class SmartGreenhouseHarness:
         model_size = os.path.getsize(self.tflite_path)
         self.record("Suite 1", "Model File Size Budget", model_size < 4096, f"Actual: {model_size} bytes (Budget < 4096 bytes)")
 
-        # 1.2 Evaluate on holdout set
+        # 1.2 Evaluate strictly on unseen stratified holdout set (matches train_tinyml.py)
         import pandas as pd
+        from sklearn.model_selection import train_test_split
         df = pd.read_csv(self.dataset_path)
-        X = df[["temp", "humidity", "delta_temp", "delta_humidity"]].values.astype(np.float32)[-600:]
-        y = df["label"].values.astype(np.int32)[-600:]
+        X_all = df[["temp", "humidity", "delta_temp", "delta_humidity"]].values.astype(np.float32)
+        y_all = df["label"].values.astype(np.int32)
+        _, X, _, y = train_test_split(X_all, y_all, test_size=0.2, random_state=42, stratify=y_all)
 
         X_scaled = (X - self.means) / self.stds
         preds = []

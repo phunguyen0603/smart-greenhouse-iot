@@ -52,16 +52,24 @@ def train_and_export():
     X = df[feature_cols].values.astype(np.float32)
     y = df["label"].values.astype(np.int32)
 
-    X_train, X_test, y_train, y_test = train_test_split(
+    np.random.seed(42)
+    tf.random.set_seed(42)
+
+    X_train_full, X_test, y_train_full, y_test = train_test_split(
         X, y, test_size=0.2, random_state=42, stratify=y
     )
+    # Keep X_test strictly untouched during training by splitting validation from X_train_full
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_train_full, y_train_full, test_size=0.15, random_state=42, stratify=y_train_full
+    )
 
-    print(f"Train samples: {len(X_train)}, Test samples: {len(X_test)}")
+    print(f"Train samples: {len(X_train)}, Val samples: {len(X_val)}, Holdout Test samples: {len(X_test)}")
 
-    # 1. Feature Standardization using StandardScaler (from TinyML_ESP32 lab)
+    # 1. Feature Standardization using StandardScaler (fit strictly on X_train — zero leakage)
     print("Standardizing features with StandardScaler...")
     scaler = StandardScaler()
     X_train_scaled = scaler.fit_transform(X_train).astype(np.float32)
+    X_val_scaled = scaler.transform(X_val).astype(np.float32)
     X_test_scaled = scaler.transform(X_test).astype(np.float32)
 
     means = [float(m) for m in scaler.mean_]
@@ -86,12 +94,12 @@ def train_and_export():
 
     model.summary()
 
-    # 3. Train model
+    # 3. Train model (validate on X_val; X_test remains 100% unseen until final evaluation)
     history = model.fit(
         X_train_scaled, y_train,
         epochs=60,
         batch_size=32,
-        validation_data=(X_test_scaled, y_test),
+        validation_data=(X_val_scaled, y_val),
         verbose=1
     )
 

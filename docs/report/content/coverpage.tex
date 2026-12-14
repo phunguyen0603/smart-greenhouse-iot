@@ -1,0 +1,78 @@
+\begin{titlepage}
+\linespread{1.08}\selectfont
+\begin{tikzpicture}[remember picture, overlay, inner sep=0, outer sep=0]
+    \draw[bkblue, line width=4pt]
+        ([xshift=-1.5cm, yshift=-2cm]current page.north east) coordinate (A) --
+        ([xshift=1.5cm,  yshift=-2cm]current page.north west) coordinate (B) --
+        ([xshift=1.5cm,  yshift=2cm]current page.south west)  coordinate (C) --
+        ([xshift=-1.5cm, yshift=2cm]current page.south east)  coordinate (D) -- cycle;
+
+    \draw
+        ([yshift=0.5cm,  xshift=-0.5cm]A) -- ([yshift=0.5cm,  xshift=0.5cm]B) --
+        ([yshift=-0.5cm, xshift=0.5cm]B)  -- ([yshift=-0.5cm, xshift=-0.5cm]B) --
+        ([yshift=0.5cm,  xshift=-0.5cm]C) -- ([yshift=0.5cm,  xshift=0.5cm]C) --
+        ([yshift=-0.5cm, xshift=0.5cm]C)  -- ([yshift=-0.5cm, xshift=-0.5cm]D) --
+        ([yshift=0.5cm,  xshift=-0.5cm]D) -- ([yshift=0.5cm,  xshift=0.5cm]D) --
+        ([yshift=-0.5cm, xshift=0.5cm]A)  -- ([yshift=-0.5cm, xshift=-0.5cm]A) --
+        ([yshift=0.5cm,  xshift=-0.5cm]A);
+
+    \draw
+        ([yshift=-0.3cm, xshift=0.3cm]A)  -- ([yshift=-0.3cm, xshift=-0.3cm]B) --
+        ([yshift=0.3cm,  xshift=-0.3cm]B) -- ([yshift=0.3cm,  xshift=0.3cm]B) --
+        ([yshift=-0.3cm, xshift=0.3cm]C)  -- ([yshift=-0.3cm, xshift=-0.3cm]C) --
+        ([yshift=0.3cm,  xshift=-0.3cm]C) -- ([yshift=0.3cm,  xshift=0.3cm]D) --
+        ([yshift=-0.3cm, xshift=0.3cm]D)  -- ([yshift=-0.3cm, xshift=-0.3cm]D) --
+        ([yshift=0.3cm,  xshift=-0.3cm]A) -- ([yshift=0.3cm,  xshift=0.3cm]A) --
+        ([yshift=-0.3cm, xshift=0.3cm]A);
+\end{tikzpicture}
+
+\centering
+\vspace*{-0.3cm}
+{\fontsize{12pt}{15pt}\selectfont
+\textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\[4pt]
+\textbf{TRƯỜNG ĐẠI HỌC BÁCH KHOA}\\[4pt]
+\textbf{KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH}\par}
+
+\vspace{0.35cm}
+\includegraphics[scale=0.18]{picture/logobk.png}\\[0.25cm]
+
+{\fontsize{15pt}{19pt}\selectfont
+\textbf{MÔN HỌC: INTERNET OF THINGS (CO3037)}\par}
+
+\vspace{8pt}
+\hrule
+\vspace{8pt}
+
+{\fontsize{14pt}{18pt}\selectfont\textbf{BÁO CÁO BÀI TẬP LỚN}\par}
+\vspace{5pt}
+{\fontsize{14.5pt}{19pt}\selectfont\textbf{HỆ THỐNG QUAN TRẮC VÀ ĐIỀU KHIỂN NÔNG NGHIỆP\\CÔNG NGHỆ CAO (SMART GREENHOUSE) DỰA TRÊN\\TINYML, IOT GATEWAY VÀ NỀN TẢNG COREIOT}\par}
+\vspace{5pt}
+{\fontsize{11.5pt}{15pt}\selectfont Kiến trúc Hybrid Edge--Cloud 5 lớp, Cơ chế Đơn chủ quyền điều khiển,\\Mạng ESP-NOW Plug \& Play và Trợ lý Nông học Gemini LLM\par}
+
+\vspace{8pt}
+\hrule
+
+\vspace{\stretch{1}}
+{\fontsize{12pt}{16pt}\selectfont
+\textbf{Giảng viên hướng dẫn:} TS. Lê Trọng Nhân\\
+\textbf{Lớp:} \texttt{[Mã lớp]} \quad -- \quad \textbf{Nhóm:} \texttt{[Mã nhóm]} \quad (\textit{Học kỳ HK261 -- Năm học 2025--2026})\par}
+
+\vspace{0.4cm}
+{\small
+\renewcommand{\arraystretch}{1.24}
+\begin{tabularx}{0.94\textwidth}{|C{0.9cm}|L{4.5cm}|C{2.0cm}|Y|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Email} \\
+\hline
+1 & Nguyễn Hoàng Minh Phú & 2312655 & \texttt{phu.nguyenhoangminh@hcmut.edu.vn} \\
+\hline
+2 & Lê Thanh Phong & 2312618 & \texttt{phong.le2701@hcmut.edu.vn} \\
+\hline
+3 & \texttt{[Họ và tên TV3]} & \texttt{[MSSV]} & \texttt{caoquangddon5@gmail.com} \\
+\hline
+\end{tabularx}\par}
+
+\vspace{\stretch{1.2}}
+{\fontsize{12pt}{15pt}\selectfont\textit{TP. Hồ Chí Minh, tháng 12 năm 2026}\par}
+\vspace*{1.1cm}
+\end{titlepage}

@@ -1,0 +1,184 @@
+\documentclass[12pt, a4paper]{article}
+
+\usepackage[utf8]{vietnam}
+\usepackage{amsmath, amssymb, amsfonts, textcomp}
+\usepackage{array, multicol, multirow, tabularx, booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{adjustbox}
+\usepackage{indentfirst}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows, arrows.meta, positioning, fit, backgrounds, calc}
+\usepackage[left=2.2cm, right=2.0cm, top=2.8cm, bottom=2.5cm]{geometry}
+\usepackage{scrextend}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{lastpage}
+\usepackage{xurl}
+\usepackage[colorlinks = true,
+            linkcolor = black,
+            urlcolor  = blue!70!black,
+            citecolor = bkblue,
+            anchorcolor = black]{hyperref}
+
+\linespread{1.25}
+\emergencystretch=2em
+\setlength{\parskip}{5pt}
+\setlist[enumerate]{leftmargin=*, itemsep=3pt, parsep=2pt}
+\setlist[itemize]{leftmargin=*, itemsep=3pt, parsep=2pt}
+
+\definecolor{light-gray}{gray}{0.95}
+\definecolor{bkblue}{RGB}{0, 51, 128}
+\definecolor{bkaccent}{RGB}{15, 118, 110}
+\definecolor{bkwarn}{RGB}{180, 83, 9}
+\definecolor{bkred}{RGB}{185, 28, 28}
+\definecolor{bkgreen}{RGB}{21, 128, 61}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{Z}{>{\centering\arraybackslash}X}
+
+\titleformat{\section}
+    {\Large\bfseries\color{bkblue}}
+    {CHƯƠNG \thesection.}{0.5em}{}
+\titleformat{\subsection}
+    {\large\bfseries\color{bkblue!85!black}}
+    {\thesubsection.}{0.5em}{}
+\titleformat{\subsubsection}
+    {\normalsize\bfseries\color{black}}
+    {\thesubsubsection.}{0.5em}{}
+
+\titlespacing*{\section}{0pt}{14pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\titlespacing*{\subsubsection}{0pt}{8pt}{3pt}
+
+\captionsetup{
+    font=small,
+    labelfont=bf,
+    labelsep=colon,
+    justification=centering,
+}
+
+\lstdefinestyle{iotcode}{
+    backgroundcolor=\color{light-gray},
+    basicstyle=\ttfamily\footnotesize,
+    keywordstyle=\color{bkblue}\bfseries,
+    commentstyle=\color{black!55}\itshape,
+    stringstyle=\color{bkaccent},
+    frame=single,
+    rulecolor=\color{bkblue!35},
+    frameround=tttt,
+    breaklines=true,
+    breakatwhitespace=false,
+    columns=fullflexible,
+    keepspaces=true,
+    showstringspaces=false,
+    tabsize=2,
+    aboveskip=6pt,
+    belowskip=6pt
+}
+\lstset{style=iotcode}
+
+\setlength{\headheight}{46pt}
+\setlength{\headsep}{14pt}
+\setlength{\footskip}{26pt}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{%
+    \linespread{1.05}\selectfont
+    \begin{tabular}{@{}rl@{}}
+        \begin{picture}(15,15)(0,0)
+            \put(0,-8){\includegraphics[width=8.7mm, height=8.7mm]{picture/logobk.png}}
+        \end{picture} &
+        \begin{tabular}{@{}l@{}}
+            \ttfamily ĐẠI HỌC BÁCH KHOA -- ĐHQG TP.HCM \\[-0.6ex]
+            \ttfamily KHOA KHOA HỌC VÀ KỸ THUẬT MÁY TÍNH
+        \end{tabular}
+    \end{tabular}%
+}
+\fancyfoot[L]{\footnotesize\ttfamily Bài tập lớn -- Phát triển Ứng dụng IoT (CO3037) -- HK261}
+\fancyfoot[R]{\footnotesize\ttfamily Trang \thepage/\pageref*{LastPage}}
+
+\hypersetup{
+    pdftitle={Smart Greenhouse IoT - He thong Quan trac va Dieu khien Nong nghiep Cong nghe cao},
+    pdfauthor={CO3037 - Internet of Things - HCMUT HK261}
+}
+
+% Khung chen anh demo thong minh: tu dong chen anh neu ton tai, nguoc lai hien khung placeholder
+\newcommand{\demoimagebox}[3]{%
+    \IfFileExists{#1}{%
+        \includegraphics[width=0.95\linewidth,height=5.4cm,keepaspectratio]{#1}%
+    }{%
+        \begin{tikzpicture}
+            \draw[dashed, thick, bkblue!60, rounded corners=4pt, fill=light-gray] (0,0) rectangle (12.4,4.2);
+            \node[align=center, text width=11.2cm, font=\small] at (6.2,2.1) {%
+                \textbf{[Khung ảnh minh chứng: #2]}\\[5pt]
+                \footnotesize Đường dẫn tệp quy ước: \texttt{\detokenize{#1}}\\
+                \footnotesize \textit{Nội dung cần chụp: #3}%
+            };
+        \end{tikzpicture}%
+    }%
+}
+
+\newcommand{\demoimageboxsmall}[3]{%
+    \IfFileExists{#1}{%
+        \includegraphics[width=0.96\linewidth,height=4.8cm,keepaspectratio]{#1}%
+    }{%
+        \begin{tikzpicture}
+            \draw[dashed, thick, bkblue!60, rounded corners=4pt, fill=light-gray] (0,0) rectangle (7.4,4.2);
+            \node[align=center, text width=6.6cm, font=\footnotesize] at (3.7,2.1) {%
+                \textbf{[Khung ảnh: #2]}\\[4pt]
+                \scriptsize Tệp: \texttt{\detokenize{#1}}\\
+                \scriptsize \textit{#3}%
+            };
+        \end{tikzpicture}%
+    }%
+}
+
+\AtBeginDocument{%
+    \renewcommand{\contentsname}{MỤC LỤC}%
+    \renewcommand{\refname}{TÀI LIỆU THAM KHẢO}%
+}
+
+\begin{document}
+
+\hypersetup{pageanchor=false}
+\input{content/coverpage}
+\hypersetup{pageanchor=true}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+\input{content/frontmatter_info}
+\clearpage
+\tableofcontents
+\clearpage
+\input{content/acronyms}
+\clearpage
+
+\pagenumbering{arabic}
+\setcounter{page}{1}
+
+\input{content/ch1_gioi_thieu}
+\clearpage
+\input{content/ch2_phan_tich_he_thong}
+\clearpage
+\input{content/ch3_hien_thuc_he_thong}
+\clearpage
+\input{content/ch4_do_dac_thu_nghiem}
+\clearpage
+\input{content/ch5_ket_luan_mo_rong}
+\clearpage
+\input{content/ch6_huong_dan_su_dung}
+\clearpage
+\input{content/references_appendix}
+
+\end{document}

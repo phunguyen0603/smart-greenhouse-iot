@@ -1,0 +1,130 @@
+\section*{THÔNG TIN NỘP BÀI}
+\addcontentsline{toc}{section}{THÔNG TIN NỘP BÀI}
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\textwidth}{|L{5.2cm}|Y|}
+\hline
+\textbf{Hạng mục} & \textbf{Đường dẫn / Thông tin} \\
+\hline
+\textbf{Kho mã nguồn GitHub} & \url{https://github.com/phunguyen0603/smart-greenhouse-iot} \\
+\hline
+\textbf{Video demo (5--10 phút)} & \texttt{[Chèn đường dẫn YouTube / Google Drive video demo tại đây]} \\
+\hline
+\textbf{Dashboard CoreIOT (Public Link)} & \url{https://app.coreiot.io/dashboard/67d278a0-e4bb-11f1-9e5a-0bef1c51c7aa?publicId=63a02680-cc86-11f1-93c2-abfd9e7a28d9} \\
+\hline
+\textbf{Ngày nộp} & \texttt{13/12/2026} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section*{BẢNG PHÂN CÔNG CÔNG VIỆC}
+\addcontentsline{toc}{section}{BẢNG PHÂN CÔNG CÔNG VIỆC}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|C{0.9cm}|L{3.7cm}|C{1.7cm}|Y|C{1.55cm}|}
+\hline
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Công việc phụ trách} & \textbf{Đóng góp} \\
+\hline
+1 & Nguyễn Hoàng Minh Phú & 2312655 & Kiến trúc hệ thống Hybrid Edge--Cloud, PC IoT Gateway (\texttt{T08}, \texttt{T15}), Gateway AI dự báo 60 phút (\texttt{T09}), FastAPI Local Dashboard \& Event Logging (\texttt{T10}, \texttt{N06}), Cơ chế Đơn chủ quyền điều khiển, Dashboard \& RuleChain CoreIOT (\texttt{T11}, \texttt{T12}, \texttt{T13}), Kịch bản kiểm thử tự động Chương~4. & \textbf{34\%} \\
+\hline
+2 & Lê Thanh Phong & 2312618 & Thiết kế và đấu nối phần cứng Master/Slave YoloUNO, cảm biến công nghiệp Modbus RS485 (\texttt{T02}), cảm biến DHT20 I2C \& LCD, cách ly cổng Grove Quạt/Bơm/Đèn Grow Light, giao tiếp ESP-NOW (\texttt{T06}), Webserver cục bộ AP + Captive Portal (\texttt{T07}), quay demo \& tài liệu. & \textbf{33\%} \\
+\hline
+3 & \texttt{[Họ và tên TV3]} & \texttt{[MSSV]} & Thu thập \& sinh bộ dữ liệu 3.000 mẫu, huấn luyện Keras MLP và xuất mô hình TFLite Micro (\texttt{T05}), triển khai tác vụ suy luận TinyML trên ESP32-S3 (\texttt{T04}), cập nhật firmware không dây ArduinoOTA (\texttt{T14}), tích hợp Trợ lý Nông học Google Gemini LLM (\texttt{N01}). & \textbf{33\%} \\
+\hline
+\multicolumn{4}{|r|}{\textbf{Tổng tỉ lệ đóng góp của nhóm}} & \textbf{100\%} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\clearpage
+\section*{BẢNG TỰ ĐÁNH GIÁ CÁC YẾU TỐ CÔNG NGHỆ}
+\addcontentsline{toc}{section}{BẢNG TỰ ĐÁNH GIÁ CÁC YẾU TỐ CÔNG NGHỆ}
+
+\noindent\textbf{Bảng A. Các yếu tố công nghệ (tối đa 8 điểm)}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.12}
+\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.55cm}|C{0.8cm}|C{1.1cm}|C{1.45cm}|Y|}
+\hline
+\textbf{Mã} & \textbf{Yếu tố công nghệ} & \textbf{Điểm} & \textbf{Hiện thực} & \textbf{Mục báo cáo} & \textbf{Minh chứng (mã nguồn / ảnh / video)} \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 1 -- Cảm biến}} \\
+\hline
+T01 & Cảm biến sử dụng giao tiếp I2C trên Tasmota & 0.5 & Không & -- & Không sử dụng (dùng firmware C++ FreeRTOS trực tiếp) \\
+\hline
+\textbf{T02} & Cảm biến sử dụng giao tiếp Modbus RS485 & 1.0 & \textbf{Có} & Mục 3.1, 3.2.1 & \texttt{RS485Sensor.cpp}, Hình~\ref{fig:hw_rs485_photo}, log Hex CRC16 \\
+\hline
+T03 & Cảm biến sử dụng kết nối BLE với thiết bị khác & 1.5 & Không & -- & Không sử dụng (thay bằng mạng ESP-NOW T06) \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 2 -- Trí tuệ nhân tạo trên thiết bị (TinyML)}} \\
+\hline
+\textbf{T04} & Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) & 1.0 & \textbf{Có} & Mục 3.5.3, 4.2 & \texttt{tinyml\_task.cpp}, \texttt{model.h}, LCD/Serial log \\
+\hline
+\textbf{T05} & Công cụ thu thập dữ liệu, huấn luyện và export ra model TinyML & 1.0 & \textbf{Có} & Mục 3.5.1, 3.5.2 & \texttt{ai\_training/\allowbreak dataset\_generator.py}, \texttt{train\_tinyml.py}, \texttt{benchmark\_tinyml.py} \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 3 -- Giao tiếp và giao diện cục bộ}} \\
+\hline
+\textbf{T06} & Giao tiếp không dây sử dụng ESP-NOW & 1.5 & \textbf{Có} & Mục 3.3 & \texttt{espnow\_protocol.h}, \texttt{espnow\_transport.cpp}, \texttt{espnow\_slave.cpp} \\
+\hline
+\textbf{T07} & Webserver trên thiết bị (tự hiện thực -- hiển thị, điều khiển local) & 1.0 & \textbf{Có} & Mục 3.2.3 & \texttt{webserver\_task.cpp} (\texttt{192.168.4.1}, Captive Portal) \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 4 -- IoT Gateway cục bộ}} \\
+\hline
+\textbf{T08} & IoT Gateway hiện thực trên PC: tổng hợp dữ liệu, gửi CoreIOT, nhận và phân phối lệnh & 1.0 & \textbf{Có} & Mục 3.4 & \texttt{gateway/gateway\_service.py}, Serial JSON $\leftrightarrow$ MQTT \\
+\hline
+\textbf{T09} & Chức năng AI chạy trên IoT Gateway local để phân tích, detect và gửi lên server & 1.0 & \textbf{Có} & Mục 3.5.3 & \texttt{gateway/gateway\_ai.py} (dự báo +60p, sốc nhiệt, đọng sương) \\
+\hline
+\textbf{T10} & Giao diện giám sát -- điều khiển trên IoT Gateway local & 1.0 & \textbf{Có} & Mục 3.4, 3.7.2 & \texttt{gateway/web\_app.py}, \texttt{gateway/web/} (\texttt{localhost:8080}) \\
+\hline
+\multicolumn{6}{|l|}{\textbf{Nhóm 5 -- Nền tảng CoreIOT}} \\
+\hline
+\textbf{T11} & Sử dụng template, thiết kế dashboard, giám sát và điều khiển từ xa & 1.0 & \textbf{Có} & Mục 3.6.1 & CoreIOT Public Link, Hình~\ref{fig:coreiot_dash} \\
+\hline
+\textbf{T12} & Sử dụng RuleChain để phát triển tính năng thông minh & 1.0 & \textbf{Có} & Mục 3.6.2 & CoreIOT RuleChain (\texttt{AUTO\_CLOUD}), Hình~\ref{fig:coreiot_rulechain} \\
+\hline
+\textbf{T13} & Gửi cảnh báo bằng notification khi dữ liệu vượt ngưỡng & 0.5 & \textbf{Có} & Mục 3.6.2 & CoreIOT Notification Center / Telegram, Hình~\ref{fig:coreiot_notif} \\
+\hline
+\textbf{T14} & Cập nhật firmware OTA cho thiết bị & 2.0 & \textbf{Có} & Mục 3.6.3 & \texttt{ota\_service.cpp} (ArduinoOTA Wi-Fi), Hình~\ref{fig:demo_ota} \\
+\hline
+\textbf{T15} & IoT Gateway trên CoreIOT đồng bộ với IoT Gateway local & 2.0 & \textbf{Có} & Mục 3.4, 4.2 & \texttt{gateway\_service.py} (\texttt{v1/gateway/*}, SQLite Buffer \& Fallback) \\
+\hline
+\end{tabularx}
+\end{table}
+
+\vspace{0.15cm}
+\noindent\textbf{Bảng B. Các tính năng nâng cao (tối đa 1 điểm)}
+
+\begin{table}[H]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.65cm}|C{0.8cm}|C{1.1cm}|C{1.45cm}|Y|}
+\hline
+\textbf{Mã} & \textbf{Tính năng nâng cao} & \textbf{Điểm} & \textbf{Hiện thực} & \textbf{Mục báo cáo} & \textbf{Minh chứng (mã nguồn / ảnh / video)} \\
+\hline
+\textbf{N01} & Trợ lý ảo -- LLM & 1.0 & \textbf{Có} & Mục 3.7.1 & \texttt{gateway/llm\_assistant.py} (Google Gemini REST API), Hình~\ref{fig:demo_gemini} \\
+\hline
+N02 & Giọng nói -- Âm thanh & 1.0 & Không & -- & -- \\
+\hline
+N03 & Màn hình hiển thị dựa trên LVGL & 1.0 & Không & -- & -- \\
+\hline
+N04 & AI chạy bằng GPU của thiết bị & 1.0 & Không & -- & -- \\
+\hline
+N05 & Ứng dụng mobile được thiết kế riêng & 1.0 & Không & -- & -- \\
+\hline
+\textbf{N06} & Giao diện dashboard thiết kế riêng, phát hiện và ghi nhận sự kiện & 1.0 & \textbf{Có} & Mục 3.7.2 & \texttt{web\_app.py}, \texttt{greenhouse\_db.py} (SQLite Events + CSV) \\
+\hline
+N07 & Tự triển khai (deploy) ThingsBoard trên máy local & 1.0 & Không & -- & -- \\
+\hline
+\end{tabularx}
+\end{table}
+
+\noindent\textbf{Tổng điểm tự đánh giá:} Công nghệ: \textbf{8.0 / 8.0} \textit{(tổng các yếu tố đã hiện thực: 14.0 điểm, lấy trần 8.0)} \quad -- \quad Nâng cao: \textbf{1.0 / 1.0} \textit{(hiện thực 2.0 điểm, lấy trần 1.0)} \quad -- \quad Báo cáo: \textbf{2.0 / 2.0} $\Rightarrow$ \textbf{Mục tiêu: 10.0 / 10.0}.

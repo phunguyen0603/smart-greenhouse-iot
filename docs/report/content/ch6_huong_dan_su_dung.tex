@@ -1,0 +1,113 @@
+\section{HƯỚNG DẪN SỬ DỤNG MÃ NGUỒN}
+
+\subsection{Đường dẫn và cấu trúc thư mục}
+
+Toàn bộ mã nguồn, bộ dữ liệu huấn luyện, kịch bản kiểm thử và tài liệu kỹ thuật được quản lý tập trung tại kho lưu trữ GitHub (nhánh \texttt{main}):
+\begin{center}
+\url{https://github.com/phunguyen0603/smart-greenhouse-iot}
+\end{center}
+
+Cấu trúc thư mục thực tế của dự án (đồng bộ hoàn toàn với tệp \texttt{README.md}):
+\begin{lstlisting}[caption={Cấu trúc thư mục mã nguồn dự án smart-greenhouse-iot}]
+smart-greenhouse-iot/
+|-- .github/
+|   |-- CODEOWNERS                    # Phan quyen so huu Master / Slave / Shared
+|   `-- pull_request_template.md      # Checklist review truoc khi merge PR
+|-- ai_training/                      # [T05] Sinh du lieu, train & export TinyML
+|   |-- dataset_generator.py          # Sinh bo du lieu 3.000 mau vi khi hau
+|   |-- train_tinyml.py               # Train Keras MLP & xuat model.h sang Master
+|   |-- greenhouse_sensor_data.csv    # Tap du lieu 3.000 mau
+|   |-- greenhouse_model.tflite       # Mo hinh TFLite FlatBuffer (3.228 bytes)
+|   `-- training_metrics.json         # Thong so danh gia mo hinh cho Chuong 4
+|-- firmware/
+|   |-- shared/                       # Contract & thu vien dung chung
+|   |   |-- boards/yolo_uno.json      # Dinh nghia board YoloUNO ESP32-S3
+|   |   |-- include/espnow_protocol.h # Contract ESP-NOW V1/V2 & CAP_* bitmask
+|   |   `-- lib/                      # Driver DHT20, LCD I2C, RS485Sensor, ExtI2C
+|   |-- master_node/                  # Firmware Master Node (ESP32-S3 YoloUNO)
+|   |   |-- platformio.ini
+|   |   |-- include/                  # global.h, model.h, *_task.h, ota_service.h
+|   |   `-- src/                      # main, sensor_lcd, tinyml, webserver, espnow, ota
+|   `-- slave_node/                   # Firmware Slave Node (yolo_uno & esp32dev)
+|       |-- platformio.ini
+|       |-- include/                  # slave_config.h, hardware_manager.h, espnow_slave.h
+|       `-- src/                      # main.cpp, hardware_manager.cpp, espnow_slave.cpp
+|-- gateway/                          # [T08-T10, T15, N01, N06] PC IoT Gateway
+|   |-- config.example.yaml           # Mau cau hinh (khong chua Token that)
+|   |-- gateway_service.py            # Cau noi Serial <-> MQTT + Single Control Authority
+|   |-- greenhouse_db.py              # SQLite WAL store, Offline Buffer & Event Logs
+|   |-- gateway_ai.py                 # [T09] Du bao 60 phut, soc nhiet & dong suong
+|   |-- web_app.py                    # [T10, N06] FastAPI Web Dashboard (localhost:8080)
+|   |-- zone_resolver.py              # Hop nhat da vung & tu phan loai RS485 Air/Soil
+|   |-- llm_assistant.py              # [N01] Tro ly Nong hoc Google Gemini REST API
+|   |-- web/                          # Frontend tinh (index.html, styles.css, app.js, charts.js)
+|   `-- requirements.txt              # Danh sach goi phu thuoc Python
+|-- tests/                            # Bo kiem thu & do dac Chuong 4
+|   |-- benchmark_tinyml.py           # Do Accuracy, Confusion Matrix & Latency TinyML
+|   |-- latency_tester.py             # Do do tre MQTT QoS=1 (PUBACK) len CoreIOT
+|   |-- test_greenhouse_os.py         # 7 nhom QA test (DB, RS485, Single Control Authority)
+|   `-- test_web_dashboard.py         # E2E API & Frontend contract test cho FastAPI
+|-- docs/                             # Tai lieu ban giao, de bai & bao cao LaTeX
+`-- README.md                         # Huong dan cai dat va van hanh chi tiet
+\end{lstlisting}
+
+\subsection{Yêu cầu môi trường}
+
+\begin{itemize}
+    \item \textbf{Phần cứng:} Tối thiểu 01 bo mạch YoloUNO (ESP32-S3) làm Master Node, 01 bo YoloUNO hoặc ESP32 DevKit làm Slave Node, cảm biến DHT20 I2C và/hoặc cảm biến công nghiệp Modbus RTU RS485, cáp USB-C truyền dữ liệu, máy tính PC/Laptop chạy Windows 10/11 hoặc Linux có kết nối Internet.
+    \item \textbf{Phần mềm phát triển Firmware:} VS Code cùng tiện ích \textbf{PlatformIO IDE} (hoặc PlatformIO CLI), nền tảng \texttt{espressif32@6.12.0}, thư viện \texttt{Adafruit NeoPixel \string^1.12.3} và \texttt{TensorFlowLite\_ESP32} (tự động tải qua \texttt{platformio.ini}).
+    \item \textbf{Phần mềm PC IoT Gateway \& AI:} \textbf{Python 3.10+} và các thư viện trong \texttt{gateway/\allowbreak requirements.txt}: \texttt{paho-mqtt>=2.0.0}, \texttt{pyyaml>=6.0}, \texttt{fastapi>=0.110.0}, \texttt{uvicorn>=0.27.0}, \texttt{pandas>=2.0.0}, \texttt{numpy>=1.24.0}, \texttt{scikit-learn>=1.3.0}, \texttt{tensorflow-\allowbreak cpu>=2.15.0}, \texttt{pyserial>=3.5}, \texttt{requests>=2.28.0}.
+\end{itemize}
+
+\subsection{Cài đặt và cấu hình}
+
+\begin{enumerate}
+    \item \textbf{Tải mã nguồn và cài đặt thư viện Python:}
+\begin{lstlisting}[language=bash]
+git clone https://github.com/phunguyen0603/smart-greenhouse-iot.git
+cd smart-greenhouse-iot
+pip install -r gateway/requirements.txt
+\end{lstlisting}
+    \item \textbf{Tạo tệp cấu hình cục bộ (tuyệt đối không đưa Access Token thật lên GitHub):} Sao chép tệp mẫu \texttt{gateway/\allowbreak config.example.yaml} thành \texttt{gateway/\allowbreak config.yaml} (đã được liệt kê trong \texttt{.gitignore}), sau đó điền \texttt{access\_token} của thiết bị/Gateway lấy từ CoreIOT, chọn chế độ \texttt{gateway\_sync.enabled} (\texttt{false} cho Direct Device \texttt{T08}, \texttt{true} cho Gateway Sync \texttt{T15}) và thiết lập cổng \texttt{serial.port} (hoặc \texttt{auto\_detect: true}).
+    \item \textbf{Cấu hình khóa API Gemini (tùy chọn cho \texttt{N01}):} Đặt biến môi trường \texttt{GEMINI\_API\_KEY} trên hệ điều hành hoặc nhập trực tiếp tại Tab \textit{Biểu đồ \& AI} trên giao diện cục bộ.
+    \item \textbf{Cấu hình CoreIOT RuleChain (\texttt{T12, T13}):} Trên \texttt{app.coreiot.io}, gán \texttt{Smart Greenhouse RuleChain} cho \texttt{Greenhouse\_Profile}; trong node \texttt{Script Filter} trước nhánh \texttt{RPC Call Request}, dùng điều kiện \texttt{msg.control\_mode === "AUTO"} kết hợp ngưỡng \texttt{(msg.temperature > 33 || msg.tinyml\_state == 1)} để phối hợp đúng với Cơ chế Đơn chủ quyền điều khiển.
+\end{enumerate}
+
+\subsection{Biên dịch, nạp và vận hành}
+
+\begin{enumerate}
+    \item \textbf{Huấn luyện lại mô hình TinyML (nếu cập nhật tập dữ liệu):}
+\begin{lstlisting}[language=bash]
+python ai_training/dataset_generator.py
+python ai_training/train_tinyml.py
+python tests/benchmark_tinyml.py
+\end{lstlisting}
+    \item \textbf{Biên dịch và nạp Firmware cho Master Node và Slave Node:} Đảm bảo đóng các phần mềm chiếm cổng COM (Tera Term, Serial Monitor) trước khi nạp.
+\begin{lstlisting}[language=bash]
+# Nap Master Node (YoloUNO ESP32-S3)
+pio run -d firmware/master_node -e yolo_uno -t upload
+
+# Nap Slave Node (chon yolo_uno hoac esp32dev tuy phan cung)
+pio run -d firmware/slave_node -e yolo_uno -t upload
+# pio run -d firmware/slave_node -e esp32dev -t upload
+\end{lstlisting}
+    \item \textbf{Thứ tự khởi chạy và kiểm tra vận hành:}
+    \begin{itemize}
+        \item \textit{Bước 1:} Cấp nguồn Slave Node và cắm cáp USB-C Master Node vào PC. Kết nối Wi-Fi \texttt{SmartGreenhouse-AP} mở \texttt{http://192.168.4.1} để kiểm tra cảm biến và duyệt kết nạp Slave (nếu là lần đầu).
+        \item \textit{Bước 2:} Mở 2 cửa sổ Terminal tại thư mục gốc để chạy PC IoT Gateway và FastAPI Web Dashboard:
+\begin{lstlisting}[language=bash]
+# Terminal 1: Khoi chay PC IoT Gateway (Serial <-> CoreIOT MQTT)
+python gateway/gateway_service.py
+
+# Terminal 2: Khoi chay Local Web Dashboard tai http://localhost:8080
+python gateway/web_app.py
+\end{lstlisting}
+        \item \textit{Bước 3:} Mở trình duyệt tại \texttt{http://localhost:8080} xác nhận 3 đèn trạng thái \textit{Gateway}, \textit{USB}, \textit{CoreIOT} chuyển xanh; kiểm tra huy hiệu \textit{Chủ quyền điều khiển} khi chuyển đổi giữa \texttt{THỦ CÔNG} và \texttt{TỰ ĐỘNG}.
+    \end{itemize}
+    \item \textbf{Chạy bộ kiểm thử tự động và đo độ trễ MQTT:}
+\begin{lstlisting}[language=bash]
+python tests/test_greenhouse_os.py
+python tests/test_web_dashboard.py
+python tests/latency_tester.py   # Tat gateway_service.py truoc khi do RTT
+\end{lstlisting}
+\end{enumerate}

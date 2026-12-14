@@ -1,0 +1,211 @@
+\section{ĐO ĐẠC VÀ THỬ NGHIỆM HỆ THỐNG}
+
+\subsection{Môi trường và kịch bản thử nghiệm}
+
+Quá trình đo đạc và kiểm chứng hệ thống được thực hiện trong môi trường phòng thí nghiệm với cấu hình chuẩn:
+\begin{itemize}
+    \item \textbf{Phần cứng:} 01 Master Node YoloUNO (ESP32-S3 $240\,\text{MHz}$, $8\,\text{MB}$ Flash, $320\,\text{KB}$ SRAM), 01 Slave Node (YoloUNO / ESP32 DevKit), cảm biến DHT20 I2C, cảm biến nhiệt ẩm không khí công nghiệp Modbus RTU RS485, LCD 16x2 I2C, bộ tải 5V (quạt PWM, bơm mini, đèn 4-LED RGB NeoPixel) kết nối với PC Windows qua USB CDC ($115.200\,\text{baud}$).
+    \item \textbf{Phần mềm \& Mạng:} PlatformIO Core (\texttt{espressif32@6.12.0}), Python 3.10+, FastAPI/Uvicorn, Wi-Fi $2{,}4\,\text{GHz}$ kết nối tới máy chủ CoreIOT (\texttt{app.coreiot.io:1883}).
+\end{itemize}
+
+Nhóm xây dựng \textbf{6 kịch bản kiểm thử có kiểm soát} nhằm kiểm chứng toàn bộ các mục tiêu đã đặt ra ở Mục~1.3:
+\begin{enumerate}
+    \item \textbf{Kịch bản 1 -- Đánh giá hiệu năng TinyML (\texttt{T04, T05}):} Chạy \texttt{tests/\allowbreak benchmark\_\allowbreak tinyml.py} trên tập kiểm thử độc lập gồm $600$ mẫu và \texttt{tests/\allowbreak test\_tinyml\_scenarios.py} cho 3 kịch bản sinh học tiêu biểu (\texttt{OPTIMAL}, \texttt{HEAT\_STRESS\_DRY}, \texttt{DISEASE\_MOLD\_RISK}); đo thời gian suy luận thực tế trên PC Interpreter và ESP32-S3.
+    \item \textbf{Kịch bản 2 -- Kiểm thử tự động hệ thống Gateway, SQLite, RS485 \& Web API (\texttt{T02, T08, T10, N06}):} Chạy trọn bộ QA Suite \texttt{python tests/test\_greenhouse\_os.py} (7 nhóm kiểm thử) và \texttt{python tests/test\_web\_dashboard.py} (kiểm thử toàn bộ hợp đồng API FastAPI, Demo/Offline/Live mode, Multi-Zone, Irrigation, Alerts/CSV và che token).
+    \item \textbf{Kịch bản 3 -- Kiểm chứng Đơn chủ quyền điều khiển \& Mất mạng (\texttt{T12, T15}):} Kiểm chứng chuyển trạng thái \texttt{MANUAL $\leftrightarrow$ AUTO\_CLOUD $\leftrightarrow$ AUTO\_EDGE\_FALLBACK} (độ trễ hysteresis $15\,\text{s}$), xác nhận Gateway không gửi lệnh tranh chấp khi đang \texttt{AUTO\_CLOUD}, tự bảo vệ cây khi rớt mạng $\ge 15\,\text{s}$, lưu đệm SQLite và đồng bộ bù $100\%$ khi có Internet trở lại.
+    \item \textbf{Kịch bản 4 -- Đo độ trễ MQTT QoS=1, điều khiển RPC \& cảnh báo (\texttt{T08, T11, T12, T13}):} Dùng \texttt{python tests/latency\_tester.py} gửi 30 gói telemetry QoS=1 đo thời gian nhận \texttt{PUBACK}; thao tác bật/tắt công tắc RPC 15 lần và kích hoạt ngưỡng vượt $33^\circ\text{C}$ để đo thời gian phát Alarm/Notification.
+    \item \textbf{Kịch bản 5 -- Đánh giá ESP-NOW \& Modbus RS485 (\texttt{T02, T06}):} Kiểm tra tỉ lệ mất gói ESP-NOW ở các cự ly $2\,\text{m}$, $10\,\text{m}$, $20\,\text{m}$; kiểm tra khả năng tự dò ID \texttt{0x04} / kiểm tra CRC-16 và kích hoạt Failsafe $45\,\text{s}$ khi rút nguồn Master.
+    \item \textbf{Kịch bản 6 -- Cập nhật firmware OTA (\texttt{T14}):} Đo thời gian biên dịch, nạp bản \texttt{.bin} qua Wi-Fi bằng ArduinoOTA (3 lần lặp) và xác minh thay đổi phiên bản \texttt{FIRMWARE\_VERSION}.
+\end{enumerate}
+
+\subsection{Kết quả đo đạc}
+
+\subsubsection{Quy mô mã nguồn, tài nguyên biên dịch và kết quả kiểm thử tự động}
+
+Toàn bộ dự án gồm \textbf{54 tệp mã nguồn thực thi với 15.481 dòng mã}, được biên dịch thành công trên cả 3 môi trường firmware PlatformIO và vượt qua $100\%$ các ca kiểm thử tự động (Bảng~\ref{tab:build_qa_metrics}). Mức chiếm dụng bộ nhớ RAM nội bộ và Flash trên các mục tiêu phần cứng đều còn biên dự trữ lớn cho vận hành đa nhiệm ổn định (Hình~\ref{fig:resource_chart}).
+
+\begin{table}[H]
+\centering
+\caption{Thống kê quy mô mã nguồn, tài nguyên biên dịch và kết quả kiểm thử tự động}
+\label{tab:build_qa_metrics}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{4.5cm}|C{2.5cm}|Y|}
+\hline
+\textbf{Hạng mục đo đạc} & \textbf{Kết quả thực tế} & \textbf{Chi tiết kỹ thuật xác thực} \\
+\hline
+Firmware C++ (\texttt{master}, \texttt{slave}, \texttt{shared}) & \textbf{33 tệp / 5.350 dòng} & \texttt{master\_node}: 16 tệp (2.750 dòng); \texttt{slave\_node}: 7 tệp (982 dòng); \texttt{shared}: 10 tệp (1.618 dòng). \\
+\hline
+PC Gateway \& FastAPI Web UI & \textbf{13 tệp / 8.287 dòng} & 9 mô-đun Python (4.615 dòng) + 4 tệp frontend HTML/CSS/JS (3.672 dòng). \\
+\hline
+Huấn luyện AI \& Bộ kiểm thử QA & \textbf{8 tệp / 1.844 dòng} & \texttt{ai\_training/}: 2 tệp (309 dòng); \texttt{tests/}: 6 tệp (1.535 dòng). \\
+\hline
+Biên dịch \texttt{master\_node (yolo\_uno)} & \textbf{SUCCESS} & RAM: \textbf{21,4\%} ($327.680\,\text{B}$); Flash: \textbf{34,6\%} (phân vùng $8\,\text{MB}$); Tensor Arena tĩnh: $10\,\text{KB}$. \\
+\hline
+Biên dịch \texttt{slave\_node (yolo\_uno)} & \textbf{SUCCESS} & RAM: \textbf{13,7\%}; Flash: \textbf{22,8\%} (hỗ trợ đầy đủ RS485, DHT20, LCD, PWM, Grow Light). \\
+\hline
+Biên dịch \texttt{slave\_node (esp32dev)} & \textbf{SUCCESS} & RAM: \textbf{13,7\%}; Flash: \textbf{60,9\%} (tương thích mạch ESP32 DevKit phổ thông). \\
+\hline
+QA Suite (\texttt{test\_greenhouse\_os.py}) & \textbf{7/7 PASSED} & Xác thực SQLite WAL, Multi-Node Fusion, RS485 Air Auto-Classify, Serial Framing, Single Control Authority FSM \& CoreIOT Attributes/RPC. \\
+\hline
+Web E2E (\texttt{test\_web\_dashboard.py}) & \textbf{PASSED} & Xác thực 5 Tab UI, \texttt{no-cache}, Live/Demo/Offline, \texttt{AUTO\_CLOUD}/\texttt{AUTO\_EDGE\_FALLBACK}/\texttt{MANUAL}, E-STOP, Irrigation, CSV. \\
+\hline
+Kiểm tra cú pháp JS (\texttt{node --check}) & \textbf{EXIT 0} & Không có lỗi cú pháp trên toàn bộ \texttt{gateway/web/app.js}. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsubsection{Kết quả đánh giá mô hình TinyML (\texttt{T04, T05})}
+
+Kết quả chạy thực tế \texttt{python tests/benchmark\_tinyml.py} trên tệp mô hình lượng tử hóa \texttt{ai\_training/greenhouse\_model.tflite} với tập kiểm thử độc lập $600$ mẫu được tổng hợp tại Bảng~\ref{tab:tinyml_eval} và Ma trận nhầm lẫn (Bảng~\ref{tab:conf_matrix}).
+
+\begin{table}[H]
+\centering
+\caption{Kết quả đánh giá mô hình TinyML trên tập kiểm thử độc lập 600 mẫu}
+\label{tab:tinyml_eval}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|L{3.8cm}|C{1.45cm}|C{1.65cm}|C{1.35cm}|C{1.55cm}|Y|}
+\hline
+\textbf{Lớp trạng thái vi khí hậu} & \textbf{Support} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{Thông số mô hình} \\
+\hline
+\texttt{0 -- OPTIMAL} & 212 & 1,00 & 1,00 & 1,00 & FlatBuffer: \textbf{3.228 bytes} \\
+\hline
+\texttt{1 -- HEAT\_STRESS\_DRY} & 199 & 1,00 & 1,00 & 1,00 & Accuracy: \textbf{100,00\%} \\
+\hline
+\texttt{2 -- DISEASE\_MOLD\_RISK} & 189 & 1,00 & 1,00 & 1,00 & PC Latency TB: \textbf{5,44 $\mu\text{s}$} \\
+\hline
+\textbf{Tổng / Trung bình (Macro)} & \textbf{600} & \textbf{1,00} & \textbf{1,00} & \textbf{1,00} & Min $2{,}40$ / Max $984{,}10\,\mu\text{s}$ \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Ma trận nhầm lẫn (Confusion Matrix) trên 600 mẫu kiểm thử độc lập}
+\label{tab:conf_matrix}
+\small
+\renewcommand{\arraystretch}{1.18}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Thực tế \textbackslash{} Dự đoán} & \textbf{OPTIMAL (0)} & \textbf{HEAT\_STRESS (1)} & \textbf{MOLD\_RISK (2)} \\
+\hline
+\textbf{OPTIMAL (0)} & \textbf{212} & 0 & 0 \\
+\hline
+\textbf{HEAT\_STRESS (1)} & 0 & \textbf{199} & 0 \\
+\hline
+\textbf{MOLD\_RISK (2)} & 0 & 0 & \textbf{189} \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{adjustbox}{max width=\textwidth}
+\begin{tikzpicture}[font=\footnotesize]
+    % Left chart: Firmware Memory Footprint (%)
+    \begin{scope}
+        \node[font=\small\bfseries, color=bkblue] at (3.2, 4.15) {Tài nguyên biên dịch Firmware (\%)};
+        \draw[thick, ->] (0,0) -- (6.6,0) node[right, font=\scriptsize]{\%};
+        \draw[thick] (0,0) -- (0,3.6);
+        \foreach \x/\lbl in {0/0, 1.5/25, 3.0/50, 4.5/75, 6.0/100} {
+            \draw[gray!35, dashed] (\x,0) -- (\x,3.5);
+            \node[below, font=\scriptsize] at (\x,0) {\lbl\%};
+        }
+        % Master yolo_uno
+        \fill[bkblue!80] (0,2.75) rectangle (1.284,3.10);
+        \node[right, font=\scriptsize] at (1.32,2.92) {RAM 21,4\%};
+        \fill[bkaccent!80] (0,2.35) rectangle (2.076,2.70);
+        \node[right, font=\scriptsize] at (2.11,2.52) {Flash 34,6\%};
+        \node[left, font=\scriptsize, align=right] at (-0.1,2.72) {Master\\(\texttt{yolo\_uno})};
+
+        % Slave yolo_uno
+        \fill[bkblue!80] (0,1.55) rectangle (0.822,1.90);
+        \node[right, font=\scriptsize] at (0.86,1.72) {RAM 13,7\%};
+        \fill[bkaccent!80] (0,1.15) rectangle (1.368,1.50);
+        \node[right, font=\scriptsize] at (1.40,1.32) {Flash 22,8\%};
+        \node[left, font=\scriptsize, align=right] at (-0.1,1.52) {Slave\\(\texttt{yolo\_uno})};
+
+        % Slave esp32dev
+        \fill[bkblue!80] (0,0.35) rectangle (0.822,0.70);
+        \node[right, font=\scriptsize] at (0.86,0.52) {RAM 13,7\%};
+        \fill[bkaccent!80] (0,0.00) rectangle (3.654,0.35);
+        \node[right, font=\scriptsize] at (3.69,0.17) {Flash 60,9\%};
+        \node[left, font=\scriptsize, align=right] at (-0.1,0.35) {Slave\\(\texttt{esp32dev})};
+    \end{scope}
+
+    % Right chart: TinyML 600-sample Test Distribution
+    \begin{scope}[xshift=8.5cm]
+        \node[font=\small\bfseries, color=bkblue] at (2.8, 4.15) {Phân bố 600 mẫu kiểm thử TinyML};
+        \draw[thick] (0,0) -- (5.6,0);
+        \draw[thick, ->] (0,0) -- (0,3.6) node[above, font=\scriptsize]{Số mẫu};
+        \foreach \y/\lbl in {0/0, 1.0/80, 2.0/160, 3.0/240} {
+            \draw[gray!35, dashed] (0,\y) -- (5.4,\y);
+            \node[left, font=\scriptsize] at (0,\y) {\lbl};
+        }
+        \fill[bkgreen!80] (0.5,0) rectangle (1.6,2.65);
+        \node[above, font=\scriptsize\bfseries] at (1.05,2.65) {212};
+        \node[below, font=\scriptsize] at (1.05,0) {OPTIMAL};
+
+        \fill[bkwarn!80] (2.2,0) rectangle (3.3,2.49);
+        \node[above, font=\scriptsize\bfseries] at (2.75,2.49) {199};
+        \node[below, font=\scriptsize] at (2.75,0) {HEAT/DRY};
+
+        \fill[bkblue!75] (3.9,0) rectangle (5.0,2.36);
+        \node[above, font=\scriptsize\bfseries] at (4.45,2.36) {189};
+        \node[below, font=\scriptsize] at (4.45,0) {MOLD};
+    \end{scope}
+\end{tikzpicture}
+\end{adjustbox}
+\caption{Biểu đồ chiếm dụng tài nguyên bộ nhớ firmware và phân bố 600 mẫu kiểm thử TinyML}
+\label{fig:resource_chart}
+\end{figure}
+
+\subsubsection{Bảng tổng hợp chỉ số đo đạc toàn hệ thống}
+
+Bảng~\ref{tab:kpi_summary} tổng hợp các chỉ số cốt lõi theo đúng khung đánh giá của môn học. Các chỉ số đã đo tự động bằng công cụ kiểm thử được điền đầy đủ; các chỉ số phụ thuộc đo đạc mạng/phần cứng trực tiếp ngoài thực địa được để rõ ô mẫu để nhóm ghi số liệu thực từ \texttt{tests/latency\_tester.py} và buổi quay demo mà không ước lượng giả định.
+
+\begin{table}[H]
+\centering
+\caption{Tổng hợp kết quả đo đạc và đối chiếu mục tiêu hệ thống}
+\label{tab:kpi_summary}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|C{1.3cm}|C{2.15cm}|C{2.0cm}|C{1.65cm}|C{1.35cm}|}
+\hline
+\textbf{STT} & \textbf{Chỉ số đo} & \textbf{Số lần đo} & \textbf{Trung bình} & \textbf{Min / Max} & \textbf{Mục tiêu} & \textbf{Kết quả} \\
+\hline
+1 & Độ chính xác TinyML trên tập kiểm thử độc lập (\%) & 600 mẫu & \textbf{100,00\%} & -- & $\ge 95\%$ & \textbf{Đạt} \\
+\hline
+2 & Kích thước mô hình TFLite FlatBuffer (bytes) & 1 bản & \textbf{3.228 B} & -- & $< 4.096\,\text{B}$ & \textbf{Đạt} \\
+\hline
+3 & Thời gian suy luận TinyML (PC TFLite Interpreter, $\mu\text{s}$) & 600 lần & \textbf{5,44 $\mu\text{s}$} & 2,40 / 984,10 & $< 1.000\,\mu\text{s}$ & \textbf{Đạt} \\
+\hline
+4 & Chuyển quyền \texttt{AUTO\_CLOUD} $\leftrightarrow$ \texttt{AUTO\_EDGE\_\allowbreak FALLBACK} \& 0 xung đột & 7 nhóm QA & \textbf{7/7 PASS} & Hysteresis $15\,\text{s}$ & $100\%$ đúng & \textbf{Đạt} \\
+\hline
+5 & Độ trễ gửi MQTT QoS=1 (\texttt{PUBACK}) lên CoreIOT (ms) & 30 gói & \texttt{[Điền từ latency\_\allowbreak tester]} & \texttt{[Min / Max]} & $< 500\,\text{ms}$ & \texttt{[Đạt]} \\
+\hline
+6 & Độ trễ điều khiển RPC Dashboard $\rightarrow$ Thiết bị (ms) & 15 lần & \texttt{[Đo thực tế]} & \texttt{[Min / Max]} & $< 500\,\text{ms}$ & \texttt{[Đạt]} \\
+\hline
+7 & Thời gian phản hồi tạo Alarm \& Notification (s) & 10 lần & \texttt{[Đo thực tế]} & \texttt{[Min / Max]} & $< 5\,\text{s}$ & \texttt{[Đạt]} \\
+\hline
+8 & Tỉ lệ mất gói ESP-NOW ở khoảng cách $10\,\text{m}$ (\%) & 100 gói & \texttt{[Đo thực tế]} & \texttt{[Min / Max]} & $< 2\%$ & \texttt{[Đạt]} \\
+\hline
+9 & Thời gian cập nhật firmware ArduinoOTA ($\approx 1{,}1\,\text{MB}$, s) & 3 lần & \texttt{[Đo thực tế]} & \texttt{[Min / Max]} & $< 60\,\text{s}$ & \texttt{[Đạt]} \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection{Đánh giá}
+
+\noindent\textbf{Đối chiếu mục tiêu và nhận xét trung thực về mô hình AI:} Trên các chỉ tiêu đã đo kiểm tự động, mô hình TinyML vượt xa ngưỡng đặt ra về kích thước ($3.228\,\text{B} < 4.096\,\text{B}$), độ trễ suy luận ($5{,}44\,\mu\text{s}$ trên PC) và độ chính xác ($100\%$ trên tập kiểm thử 600 mẫu). Tuy nhiên, xét dưới góc độ khoa học trung thực \cite{co3037_slides}, tỉ lệ chính xác $100\%$ đạt được do dữ liệu kiểm thử xuất phát từ cùng phân bố sinh tổng hợp có biên lớp tách biệt rõ; khi triển khai thực tế tại nông trại với nhiễu cảm biến đa dạng và độ trễ quán tính nhiệt thực, nhóm dự kiến sẽ xuất hiện các mẫu báo nhầm (\textit{False Positive}) hoặc bỏ sót (\textit{False Negative}) ở vùng ranh giới VPD, đòi hỏi phải thu thập dữ liệu thực địa để tinh chỉnh (\textit{fine-tune}).
+
+\noindent\textbf{Phân tích 6 sự cố kỹ thuật thực tế đã gặp và cách khắc phục triệt để:}
+\begin{enumerate}
+    \item \textbf{Xung đột điều khiển Split-Brain giữa PC Gateway và CoreIOT RuleChain:} Ở phiên bản đầu, cả \texttt{evaluate\_climate\_automation()} trên Gateway lẫn CoreIOT RuleChain cùng điều khiển quạt/bơm, khiến phải để chế độ \texttt{MANUAL} thì RuleChain mới không bị ghi đè. Nhóm đã tái cấu trúc theo \textbf{Cơ chế Đơn chủ quyền điều khiển} (\texttt{MANUAL} / \texttt{AUTO\_CLOUD} / \texttt{AUTO\_EDGE\_FALLBACK}, đồng bộ \texttt{control\_mode} qua Telemetry, Attributes và RPC), triệt tiêu $100\%$ xung đột.
+    \item \textbf{Chéo chân điều khiển Quạt--Bơm và đèn RGB tự bật trong chế độ \texttt{MANUAL}:} Do cổng Grove 4 chân chia sẻ cặp GPIO và quá trình quét \texttt{probe\_digital\_module\_present()} định kỳ tạo xung giả trên đường \texttt{DIN} của đèn WS2812B. Nhóm đã cách ly tuyệt đối các cổng Grove (\texttt{D3--D4} Fan, \texttt{D5--D6} Pump, \texttt{D7} Grow Light), gọi \texttt{ledcDetachPin()} trước khi chuyển DC $0\%/100\%$, và chỉ dò đèn Grow Light một lần duy nhất lúc khởi động.
+    \item \textbf{Rớt kết nối USB Serial trên ESP32-S3 khi điều khiển tải hoặc in log song song:} Do \texttt{pyserial} mặc định kéo tín hiệu \texttt{DTR/RTS} làm reset chip và chuỗi \texttt{Serial.print} rời rạc bị trộn lẫn với log ESP-NOW. Nhóm đã thiết lập \texttt{dtr=False, rts=False} trước \texttt{ser.open()}, bảo vệ bằng \texttt{serial\_lock}, tách hàm \texttt{\_process\_serial\_line()} chịu lỗi JSON và xuất gói JSON bằng một lệnh \texttt{Serial.write()} nguyên tử.
+    \item \textbf{Nhận nhầm cảm biến nhiệt--ẩm không khí RS485 thành cảm biến đất 2-in-1:} Khi đầu dò công nghiệp trả về khung 7 thanh ghi có $EC=pH=N=P=K=0$, phiên bản cũ gán loại \texttt{RS485\_SOIL\_2IN1}. Nhóm đã cập nhật \texttt{RS485Sensor.cpp} và \texttt{zone\_resolver.py} ưu tiên ID \texttt{0x04}, tự phân loại là \texttt{RS485\_AIR\_TH} khi hóa học đất bằng 0 và không có DHT20, đồng thời loại bỏ các trường đất giả khi đẩy lên CoreIOT.
+    \item \textbf{Độ trễ điều khiển và cập nhật giao diện Local Dashboard:} Trước đây vòng lặp chính chỉ kiểm tra lệnh mỗi $2\,\text{s}$. Nhóm đã tách luồng \texttt{command\_dispatch\_loop()} chu kỳ $50\,\text{ms}$, thêm \texttt{master\_trigger\_immediate\_uplink()} ($\ge 80\,\text{ms}$), hàng đợi \texttt{cmd\_mux} trên Slave (vòng lặp $5\,\text{ms}$), và \textit{burst polling} $200\,\text{ms}$ trên trình duyệt kèm header \texttt{no-cache}.
+    \item \textbf{Cảnh báo về mô hình ngoại suy tuyến tính 60 phút của Gateway AI:} Khi người dùng thổi nóng trực tiếp vào cảm biến trong vài giây để thử nghiệm, độ dốc tức thời $r_T$ rất lớn khiến giá trị ngoại suy tuyến tính sau 60 phút chạm biên kẹp ($10^\circ\text{C}$ hoặc $50^\circ\text{C}$). Đây là đặc tính toán học của hồi quy tuyến tính trên cửa sổ ngắn $2$ phút ($60$ mẫu $\times 2\,\text{s}$) và được ghi nhận thẳng thắn vào Mục~5.2 để định hướng nâng cấp.
+\end{enumerate}

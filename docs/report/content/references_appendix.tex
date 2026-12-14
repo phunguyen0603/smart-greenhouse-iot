@@ -1,0 +1,113 @@
+\begin{thebibliography}{9}
+\addcontentsline{toc}{section}{TÀI LIỆU THAM KHẢO}
+
+\bibitem{fao2013}
+Food and Agriculture Organization of the United Nations (FAO), \textit{Good Agricultural Practices for Greenhouse Vegetable Crops: Principles for Mediterranean Climate Areas}, FAO Plant Production and Protection Paper 217, Rome, Italy, 2013.
+
+\bibitem{shamshiri2018}
+R. R. Shamshiri, J. W. Jones, K. R. Thorp, D. Ahmad, H. C. Man, and S. Taheri, ``Review of optimum temperature, humidity, and vapour pressure deficit for microclimate evaluation and control in greenhouse cultivation of tomato: a review,'' \textit{International Agrophysics}, vol. 32, no. 2, pp. 287--302, 2018.
+
+\bibitem{tb_docs}
+ThingsBoard Authors, ``ThingsBoard IoT Gateway MQTT API, Rule Engine \& Edge Architecture Documentation,'' \textit{ThingsBoard Official Documentation}. [Online]. Available: \url{https://thingsboard.io/docs/reference/gateway-mqtt-api/} (truy cập: 13/12/2026).
+
+\bibitem{isa95}
+International Society of Automation (ISA), \textit{ANSI/ISA-95.00.01 Enterprise-Control System Integration -- Part 1: Models and Terminology}, Research Triangle Park, NC, USA, 2010.
+
+\bibitem{co3037_slides}
+L. T. Nhân, \textit{Bài giảng môn học Phát triển Ứng dụng Internet of Things (CO3037): Mô hình IoT 5 lớp, CoreIOT, RPC, IoT Gateway, Rule Chain và TinyML trên ESP32-S3}, Khoa Khoa học và Kỹ thuật Máy tính, Trường Đại học Bách Khoa -- ĐHQG TP.HCM, 2025--2026.
+
+\bibitem{warden2019}
+P. Warden and D. Situnayake, \textit{TinyML: Machine Learning with TensorFlow Lite on Arduino and Ultra-Low-Power Microcontrollers}. Sebastopol, CA, USA: O'Reilly Media, 2019.
+
+\bibitem{modbus2012}
+Modbus Organization, \textit{Modbus Application Protocol Specification V1.1b3 \& Modbus over Serial Line Specification and Implementation Guide V1.02}, North Grafton, MA, USA, 2012.
+
+\bibitem{espressif_espnow}
+Espressif Systems, ``ESP-NOW Wireless Communication Protocol,'' \textit{ESP-IDF Programming Guide (ESP32-S3)}. [Online]. Available: \url{https://docs.espressif.com/projects/esp-idf/en/latest/esp32s3/api-reference/network/esp_now.html} (truy cập: 13/12/2026).
+
+\bibitem{fastapi_docs}
+S. Ramírez, ``FastAPI Modern Web Framework for Building APIs with Python,'' \textit{FastAPI Official Documentation}. [Online]. Available: \url{https://fastapi.tiangolo.com/} (truy cập: 13/12/2026).
+
+\end{thebibliography}
+
+\clearpage
+\section*{PHỤ LỤC}
+\addcontentsline{toc}{section}{PHỤ LỤC}
+
+\subsection*{Phụ lục A. Khai báo phạm vi sử dụng công cụ AI hỗ trợ}
+
+Tuân thủ quy định về liêm chính học thuật tại Mục~6 của Thông báo Bài tập lớn môn học Internet of Things (HK261), nhóm khai báo minh bạch phạm vi sử dụng công cụ trí tuệ nhân tạo hỗ trợ trong quá trình thực hiện đồ án:
+\begin{itemize}
+    \item \textbf{Công cụ sử dụng:} Trợ lý lập trình AI hỗ trợ trong môi trường phát triển IDE.
+    \item \textbf{Phạm vi hỗ trợ:} Rà soát kiến trúc luồng dữ liệu, đề xuất cấu trúc mẫu mã nguồn ban đầu cho giao diện FastAPI/JS, hỗ trợ phân tích log gỡ lỗi xung đột phần cứng (USB CDC, PWM/NeoPixel, Modbus RS485, Split-Brain Gateway--RuleChain), viết các ca kiểm thử hồi quy tự động và hỗ trợ định dạng trình bày báo cáo LaTeX.
+    \item \textbf{Trách nhiệm của sinh viên:} Mọi thiết kế kiến trúc, đấu nối phần cứng thực tế, kiểm chứng số liệu thực nghiệm trên mạch YoloUNO/CoreIOT, duyệt hợp nhất mã nguồn và chịu trách nhiệm giải trình chi tiết từng dòng mã trong buổi vấn đáp đều do các thành viên trong nhóm trực tiếp thực hiện và làm chủ.
+\end{itemize}
+
+\subsection*{Phụ lục B. Danh mục ảnh minh chứng cần đặt trong thư mục \texttt{docs/report/picture/}}
+
+Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa từ mẫu LaTeX chuẩn Bách Khoa. Trước khi biên dịch bản PDF nộp chính thức trên LMS, nhóm chỉ cần chụp và đặt các tệp ảnh vào đúng đường dẫn sau rồi biên dịch lại bằng \texttt{pdflatex main.tex}:
+
+\begin{table}[H]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{|L{5.6cm}|C{1.6cm}|Y|}
+\hline
+\textbf{Đường dẫn tệp quy ước} & \textbf{Trạng thái} & \textbf{Nội dung minh chứng cần chụp} \\
+\hline
+\texttt{picture/logobk.png} & \textbf{Đã có} & Logo Trường Đại học Bách Khoa -- ĐHQG TP.HCM. \\
+\hline
+\texttt{picture/hw\_rs485\_sensor.jpg} & \textbf{Đã có} & Ảnh thực tế đầu dò cảm biến nhiệt ẩm không khí Modbus RS485 (\texttt{T02}). \\
+\hline
+\texttt{picture/demo\_hardware\_rig.jpg} & Chờ ảnh & Ảnh tổng thể mô hình mạch Master + Slave + LCD + Quạt + Bơm + Đèn RGB. \\
+\hline
+\texttt{picture/demo\_ap\_webserver.png} & Chờ ảnh & Ảnh giao diện Webserver ESP32 AP \texttt{http://192.168.4.1} (\texttt{T07}). \\
+\hline
+\texttt{picture/demo\_local\_dashboard.png} & Chờ ảnh & Ảnh FastAPI Local Dashboard \texttt{http://localhost:8080} sau khi bật huy hiệu Chủ quyền (\texttt{T10, N06}). \\
+\hline
+\texttt{picture/demo\_coreiot\_dashboard.png} & Chờ ảnh & Ảnh Dashboard \texttt{Smart Greenhouse Monitor \& Control} trên CoreIOT (\texttt{T11}). \\
+\hline
+\texttt{picture/demo\_coreiot\_rulechain.png} & Chờ ảnh & Ảnh sơ đồ \texttt{Smart Greenhouse RuleChain} \& Debug Mode trên CoreIOT (\texttt{T12}). \\
+\hline
+\texttt{picture/demo\_notification\_telegram.png} & Chờ ảnh & Ảnh chuông Notification Center và tin nhắn cảnh báo Telegram (\texttt{T13}). \\
+\hline
+\texttt{picture/demo\_ota\_update.png} & Chờ ảnh & Ảnh Serial log quá trình cập nhật ArduinoOTA $0\% \rightarrow 100\%$ đổi phiên bản (\texttt{T14}). \\
+\hline
+\texttt{picture/demo\_gemini\_llm.png} & Chờ ảnh & Ảnh Tab Biểu đồ \& AI hiển thị dự báo 60p và phản hồi Trợ lý Gemini LLM (\texttt{T09, N01}). \\
+\hline
+\end{tabularx}
+\end{table}
+
+\subsection*{Phụ lục C. Tệp cấu hình mẫu PC IoT Gateway}
+
+Tệp cấu hình mẫu được lưu tại \texttt{gateway/config.example.yaml} (không chứa Access Token thật):
+
+\begin{lstlisting}[caption={Nội dung tệp mẫu gateway/config.example.yaml (không chứa Access Token thật)}]
+coreiot:
+  broker: "app.coreiot.io"
+  port: 1883
+  access_token: "YOUR_COREIOT_ACCESS_TOKEN_HERE"
+
+gateway_sync:
+  enabled: false               # false: Direct Device (T08) | true: Gateway Sync (T15)
+  sub_device_name: "YoloUNO_Node1"
+  offline_buffer_db: "gateway_buffer.db"
+  offline_fallback_grace_sec: 15  # Seconds offline before Edge Fallback activates
+
+serial:
+  port: "COM3"
+  baudrate: 115200
+  timeout: 1.0
+  auto_detect: true
+  require_hardware: false      # true: Hardware only | false: Smooth simulation fallback
+
+ai:
+  sample_interval_sec: 2
+  prediction_horizon_minutes: 60
+  temp_high_threshold: 33.0
+  temp_low_threshold: 18.0
+  humi_high_threshold: 88.0
+  humi_low_threshold: 45.0
+  vpd_high_threshold: 1.8
+  vpd_low_threshold: 0.45
+\end{lstlisting}

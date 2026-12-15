@@ -1,35 +1,35 @@
-\section{GIỚI THIỆU}
+\section{Giới thiệu}
 
 \subsection{Phát biểu vấn đề}
 
-Trong bối cảnh biến đổi khí hậu và nhu cầu nâng cao năng suất nông sản chất lượng cao, mô hình canh tác trong nhà kính (nhà màng, nhà lưới) ngày càng phổ biến đối với các loại cây trồng có giá trị kinh tế cao như dâu tây, hoa lan, dưa lưới và nấm ăn. Tuy nhiên, tại điều kiện khí hậu nhiệt đới nóng ẩm như Việt Nam, không gian kín trong nhà kính rất dễ phát sinh hai thái cực vi khí hậu bất lợi: (i) \textit{quá nhiệt và khô hạn cục bộ} vào buổi trưa nắng gắt ($T > 33^\circ\text{C}$, độ ẩm tương đối $RH < 45\%$), gây hiện tượng đóng khí khổng, héo rũ và cháy rìa lá; và (ii) \textit{độ ẩm bão hòa kèm đọng sương bề mặt lá} vào ban đêm hoặc sau cơn mưa ($RH > 88\%$), tạo môi trường lý tưởng cho các bệnh nấm mốc nguy hiểm như phấn trắng (\textit{Powdery Mildew}) và mốc xám (\textit{Botrytis cinerea}) bùng phát \cite{fao2013}.
+Trong bối cảnh biến đổi khí hậu và nhu cầu nâng cao năng suất nông sản chất lượng cao, mô hình canh tác trong nhà kính (nhà màng, nhà lưới) ngày càng phổ biến đối với các loại cây trồng có giá trị kinh tế cao như dâu tây, hoa lan, dưa lưới và nấm ăn. Tuy nhiên, tại điều kiện khí hậu nhiệt đới nóng ẩm như Việt Nam, không gian kín trong nhà kính rất dễ phát sinh hai thái cực vi khí hậu bất lợi: (i) \textit{quá nhiệt và khô hạn cục bộ} vào buổi trưa nắng gắt ($T > 33\,^\circ\text{C}$, độ ẩm tương đối $RH < 45\%$), gây hiện tượng đóng khí khổng, héo rũ và cháy rìa lá; và (ii) \textit{độ ẩm bão hòa kèm đọng sương bề mặt lá} vào ban đêm hoặc sau cơn mưa ($RH > 88\%$), tạo môi trường thuận lợi cho các bệnh nấm mốc nguy hiểm như phấn trắng (\textit{Powdery Mildew}) và mốc xám (\textit{Botrytis cinerea}) bùng phát \cite{fao2013}.
 
-Theo các nghiên cứu chuẩn về Nông nghiệp trong môi trường kiểm soát (CEA) của Tổ chức Lương thực và Nông nghiệp Liên Hợp Quốc (FAO) \cite{fao2013} và tổng quan của Shamshiri cùng cộng sự \cite{shamshiri2018}, việc đánh giá sức khỏe cây trồng chỉ dựa trên hai ngưỡng rời rạc của nhiệt độ ($T$) hoặc độ ẩm ($RH$) là chưa đầy đủ. Đại lượng vật lý phản ánh chính xác nhất lực hút thoát hơi nước qua khí khổng của lá cây là \textbf{Độ hụt áp suất hơi nước -- VPD (Vapor Pressure Deficit)}, được tính theo công thức Tetens:
+Theo các nghiên cứu chuẩn về nông nghiệp trong môi trường kiểm soát (CEA) của Tổ chức Lương thực và Nông nghiệp Liên Hợp Quốc (FAO) \cite{fao2013} và tổng quan của Shamshiri cùng cộng sự \cite{shamshiri2018}, việc đánh giá sức khỏe cây trồng chỉ dựa trên hai ngưỡng rời rạc của nhiệt độ ($T$) hoặc độ ẩm ($RH$) là chưa đầy đủ. Đại lượng vật lý phản ánh chính xác nhất lực hút thoát hơi nước qua khí khổng của lá cây là \textbf{độ hụt áp suất hơi nước (VPD -- Vapor Pressure Deficit)}, được tính theo công thức Tetens:
 \begin{equation}
-\text{SVP}(T) = 0{,}61078 \cdot \exp\!\left(\frac{17{,}27 \cdot T}{T + 237{,}3}\right), \qquad
+\text{SVP}(T) = 0.61078 \cdot \exp\!\left(\frac{17.27 \cdot T}{T + 237.3}\right), \qquad
 \text{VPD}(T, RH) = \text{SVP}(T) \cdot \left(1 - \frac{RH}{100}\right) \quad (\text{kPa})
 \label{eq:vpd}
 \end{equation}
-Khi $\text{VPD} \in [0{,}45;\, 1{,}80]\,\text{kPa}$ (tùy hồ sơ từng loại cây, ví dụ dâu tây tối ưu trong $[0{,}7;\, 1{,}1]\,\text{kPa}$), quá trình quang hợp và vận chuyển dinh dưỡng diễn ra cân bằng. Ngược lại, $\text{VPD} > 1{,}80\,\text{kPa}$ kéo dài khiến cây bị căng thẳng thoát hơi nước (sốc nhiệt/khô), còn $\text{VPD} < 0{,}45\,\text{kPa}$ làm ngưng trệ thoát hơi nước và tăng mạnh nguy cơ nấm bệnh \cite{shamshiri2018}.
+Khi $\text{VPD} \in [0.45,\; 1.80]\,\text{kPa}$ (tùy hồ sơ từng loại cây, ví dụ dâu tây tối ưu trong $[0.7,\; 1.1]\,\text{kPa}$), quá trình quang hợp và vận chuyển dinh dưỡng diễn ra cân bằng. Ngược lại, $\text{VPD} > 1.80\,\text{kPa}$ kéo dài khiến cây bị căng thẳng thoát hơi nước (sốc nhiệt hoặc khô hạn), còn $\text{VPD} < 0.45\,\text{kPa}$ làm ngưng trệ thoát hơi nước và làm tăng mạnh nguy cơ nấm bệnh \cite{shamshiri2018}.
 
-Bên cạnh bài toán sinh học, các hệ thống giám sát nhà kính IoT tự phát tại quy mô hộ gia đình và phòng thí nghiệm hiện gặp bốn hạn chế kỹ thuật nghiêm trọng:
+Bên cạnh bài toán sinh học, các hệ thống giám sát nhà kính IoT quy mô hộ gia đình và phòng thí nghiệm hiện thường gặp bốn hạn chế kỹ thuật đáng kể:
 \begin{enumerate}
-    \item \textbf{Phụ thuộc tuyệt đối vào đám mây (Cloud-dependent):} Phần lớn hệ thống chỉ gửi số liệu thẳng lên server để xử lý ngưỡng; khi mất Internet cục bộ (đứt cáp quang, chập chờn Wi-Fi nông trại), dữ liệu lịch sử bị mất trắng và thiết bị chấp hành ngừng phản ứng bảo vệ cây trồng.
-    \item \textbf{Dễ xảy ra xung đột điều khiển (Split-Brain Control Conflict):} Nhiều dự án triển khai song song luật tự động bật/tắt quạt--bơm ở cả thiết bị cục bộ/Gateway lẫn Rule Engine trên Cloud mà không có cơ chế phân quyền duy nhất, dẫn đến hiện tượng ghi đè lệnh qua lại (\textit{actuator fighting / chattering}) và làm sai lệch ý nghĩa chế độ Thủ công (\texttt{MANUAL}) so với Tự động (\texttt{AUTO}) \cite{tb_docs, isa95}.
-    \item \textbf{Thiếu khả năng mở rộng đa điểm và chống nhiễu công nghiệp:} Việc đi dây trực tiếp cảm biến I2C khoảng cách xa dễ bị suy hao tín hiệu; trong khi đó, cấu hình cứng số lượng node khiến việc gắn thêm cảm biến hay cơ cấu chấp hành ở các luống cây khác nhau tốn nhiều công sức nạp lại firmware.
+    \item \textbf{Phụ thuộc hoàn toàn vào đám mây (cloud-dependent):} Phần lớn hệ thống chỉ gửi số liệu thẳng lên máy chủ để xử lý ngưỡng; khi mất kết nối Internet cục bộ (gián đoạn đường truyền hoặc Wi-Fi nông trại không ổn định), dữ liệu lịch sử bị mất hoàn toàn và thiết bị chấp hành ngừng phản ứng bảo vệ cây trồng.
+    \item \textbf{Xảy ra xung đột điều khiển (split-brain control conflict):} Nhiều dự án triển khai song song luật tự động bật/tắt quạt--bơm ở cả thiết bị cục bộ/Gateway lẫn Rule Engine trên đám mây mà không có cơ chế phân quyền duy nhất, dẫn đến hiện tượng ghi đè lệnh qua lại (\textit{actuator fighting / chattering}) và làm sai lệch ý nghĩa chế độ thủ công (\texttt{MANUAL}) so với tự động (\texttt{AUTO}) \cite{tb_docs, isa95}.
+    \item \textbf{Thiếu khả năng mở rộng đa điểm và chống nhiễu công nghiệp:} Việc đi dây trực tiếp cảm biến I2C ở khoảng cách xa dễ bị suy hao tín hiệu; trong khi đó, cấu hình cứng số lượng node khiến việc gắn thêm cảm biến hay cơ cấu chấp hành ở các luống cây khác nhau phải nạp lại firmware nhiều lần.
     \item \textbf{Chỉ dừng ở giám sát số liệu thô:} Người vận hành thiếu công cụ phân loại sớm rủi ro vi khí hậu theo tốc độ biến thiên ($\Delta T, \Delta RH$), thiếu dự báo xu hướng ngắn hạn và thiếu gợi ý canh tác chuyên biệt theo từng giống cây.
 \end{enumerate}
 
-Xuất phát từ các vấn đề thực tế trên, nhóm đề xuất thiết kế và hiện thực đề tài \textbf{``Hệ thống Quan trắc và Điều khiển Nông nghiệp Công nghệ cao (Smart Greenhouse) dựa trên TinyML, IoT Gateway và nền tảng CoreIOT''}, kết hợp chặt chẽ các kiến thức cốt lõi của môn học Phát triển Ứng dụng IoT (CO3037) \cite{co3037_slides} với chuẩn kiến trúc phân tầng công nghiệp.
+Xuất phát từ các vấn đề thực tế trên, nhóm đề xuất thiết kế và hiện thực đề tài \textbf{``Hệ thống quan trắc và điều khiển nông nghiệp công nghệ cao (Smart Greenhouse) dựa trên TinyML, IoT Gateway và nền tảng CoreIOT''}, kết hợp chặt chẽ các kiến thức cốt lõi của học phần Phát triển Ứng dụng IoT (CO3037) \cite{co3037_slides} với chuẩn kiến trúc phân tầng công nghiệp.
 
 \subsection{Các giải pháp liên quan}
 
-Để xác định khoảng trống công nghệ và định vị giá trị của hệ thống, nhóm khảo sát 4 nhóm giải pháp đại diện từ học thuật đến thương mại (Bảng~\ref{tab:related_works}):
+Để xác định khoảng trống công nghệ và định vị giá trị của hệ thống, nhóm khảo sát bốn nhóm giải pháp đại diện từ học thuật đến thương mại (Bảng~\ref{tab:related_works}):
 \begin{itemize}
-    \item \textbf{Nhóm giải pháp 1 -- Bộ điều khiển hẹn giờ/ngưỡng tĩnh cục bộ (PLC mini / Relay nhiệt ẩm):} Phổ biến tại các nhà màng truyền thống. Ưu điểm là chi phí đầu tư ban đầu thấp, vận hành độc lập không cần mạng; tuy nhiên không có kết nối từ xa, không tính toán được VPD hay tốc độ biến thiên vi khí hậu, và không lưu lịch sử phục vụ truy vết.
-    \item \textbf{Nhóm giải pháp 2 -- Hệ thống IoT kết nối trực tiếp đám mây (ESP32 + DHT11/DHT22 $\rightarrow$ Blynk / ThingsBoard):} Phổ biến trong các đồ án IoT cơ bản. Thiết bị kết nối Wi-Fi trực tiếp lên Cloud và chạy quy tắc trên server \cite{co3037_slides}. Ưu điểm là triển khai nhanh, có biểu đồ và cảnh báo từ xa; nhược điểm là mất toàn bộ dữ liệu và khả năng tự bảo vệ cây khi đứt Internet, tín hiệu cảm biến dễ nhiễu nếu không có bộ lọc số, và không mở rộng tốt khi nhiều node nằm ngoài vùng phủ Wi-Fi router.
-    \item \textbf{Nhóm giải pháp 3 -- Hệ thống nông nghiệp thông minh thương mại (như Priva, Hoogendoorn, FarmBot):} Hỗ trợ điều khiển đa biến VPD, tưới nhỏ giọt chính xác và tích hợp chuẩn công nghiệp Modbus/CAN. Nhược điểm lớn là chi phí bản quyền và thiết bị rất cao, kiến trúc đóng, khó tùy biến cho quy mô hộ nông dân vừa và nhỏ hoặc nghiên cứu học thuật.
-    \item \textbf{Nhóm giải pháp 4 -- Kiến trúc Edge--Cloud kết hợp AI (TinyML trên MCU + Gateway AI) \cite{warden2019, tb_docs}:} Đẩy suy luận học máy siêu nhẹ xuống vi điều khiển (lớp Things) kết hợp Gateway lưu đệm ngoại tuyến và Rule Engine đám mây (lớp Collect). Tuy nhiên, nhiều nghiên cứu mẫu chưa giải quyết triệt để cơ chế phân quyền điều khiển duy nhất giữa Cloud và Edge khi mất/có mạng trở lại, cũng như chưa tích hợp trợ lý ngôn ngữ lớn (LLM) để chuyển hóa dữ liệu cảm biến thành khuyến nghị nông học trực quan.
+    \item \textbf{Nhóm giải pháp 1 -- Bộ điều khiển hẹn giờ/ngưỡng tĩnh cục bộ (PLC mini / relay nhiệt ẩm):} Phổ biến tại các nhà màng truyền thống. Ưu điểm là chi phí đầu tư ban đầu thấp, vận hành độc lập không cần mạng; nhược điểm là không có giám sát từ xa, không tính toán được VPD hay tốc độ biến thiên vi khí hậu, và không lưu lịch sử phục vụ truy vết.
+    \item \textbf{Nhóm giải pháp 2 -- Hệ thống IoT kết nối trực tiếp đám mây (ESP32 + DHT11/DHT22 $\rightarrow$ Blynk / ThingsBoard):} Phổ biến trong các đồ án IoT cơ bản. Thiết bị kết nối Wi-Fi trực tiếp lên đám mây và chạy quy tắc trên máy chủ \cite{co3037_slides}. Ưu điểm là triển khai nhanh, có biểu đồ và cảnh báo từ xa; nhược điểm là mất dữ liệu và mất khả năng tự bảo vệ cây trồng khi mất kết nối Internet, tín hiệu cảm biến dễ nhiễu nếu thiếu bộ lọc số, và khó mở rộng khi nhiều node nằm ngoài vùng phủ sóng Wi-Fi router.
+    \item \textbf{Nhóm giải pháp 3 -- Hệ thống nông nghiệp thông minh thương mại (như Priva, Hoogendoorn, FarmBot):} Hỗ trợ điều khiển đa biến VPD, tưới nhỏ giọt chính xác và tích hợp chuẩn công nghiệp Modbus/CAN. Nhược điểm là chi phí bản quyền và thiết bị rất cao, kiến trúc đóng, khó tùy biến cho quy mô hộ nông dân vừa và nhỏ hoặc nghiên cứu học thuật.
+    \item \textbf{Nhóm giải pháp 4 -- Kiến trúc hybrid edge-cloud kết hợp AI (TinyML trên MCU + Gateway AI) \cite{warden2019, tb_docs}:} Triển khai suy luận học máy siêu nhẹ xuống vi điều khiển (lớp Things) kết hợp Gateway lưu đệm ngoại tuyến và Rule Engine đám mây (lớp Collect). Tuy nhiên, nhiều nghiên cứu mẫu chưa giải quyết triệt để cơ chế phân quyền điều khiển duy nhất giữa đám mây và biên, cũng như chưa tích hợp trợ lý mô hình ngôn ngữ lớn (LLM) để chuyển hóa dữ liệu cảm biến thành khuyến nghị nông học trực quan.
 \end{itemize}
 
 \begin{table}[H]
@@ -40,31 +40,31 @@ Xuất phát từ các vấn đề thực tế trên, nhóm đề xuất thiết
 \renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{|L{3.0cm}|C{2.0cm}|C{2.1cm}|C{2.0cm}|C{2.2cm}|Y|}
 \hline
-\textbf{Giải pháp} & \textbf{Cảm biến \& Chuẩn bus} & \textbf{Trí tuệ nhân tạo (AI)} & \textbf{Hoạt động khi mất mạng} & \textbf{Mở rộng đa Node} & \textbf{Hạn chế chính / Điểm nổi bật} \\
+\textbf{Giải pháp} & \textbf{Cảm biến \& chuẩn bus} & \textbf{Trí tuệ nhân tạo (AI)} & \textbf{Vận hành khi mất mạng} & \textbf{Mở rộng đa node} & \textbf{Hạn chế chính / Điểm nổi bật} \\
 \hline
-Bộ điều khiển ngưỡng tĩnh truyền thống & Cảm biến đơn lẻ, Analog & Không & Có (ngưỡng cứng) & Khó (đi dây điểm--điểm) & Không giám sát từ xa, không có VPD và lịch sử. \\
+Bộ điều khiển ngưỡng tĩnh truyền thống & Cảm biến đơn lẻ, analog & Không & Có (ngưỡng cứng) & Khó (đi dây điểm--điểm) & Không giám sát từ xa, không có VPD và lịch sử. \\
 \hline
-ESP32 kết nối trực tiếp Cloud (cơ bản) & I2C/1-Wire dân dụng & Không (chỉ luật tĩnh) & Không (mất dữ liệu) & Hạn chế bởi Wi-Fi router & Phụ thuộc 100\% Internet, không xử lý ngoại tuyến. \\
+ESP32 kết nối trực tiếp đám mây (cơ bản) & I2C/1-Wire dân dụng & Không (chỉ luật tĩnh) & Không (mất dữ liệu) & Hạn chế bởi Wi-Fi router & Phụ thuộc 100\% Internet, không xử lý ngoại tuyến. \\
 \hline
 Hệ thống thương mại (Priva / Hoogendoorn) & Chuẩn công nghiệp RS485/PLC & Có (độc quyền) & Có (PLC cục bộ) & Rất tốt & Chi phí cao, mã nguồn đóng, khó tiếp cận quy mô nhỏ. \\
 \hline
-\textbf{Đề tài Smart Greenhouse (Nhóm đề xuất)} & \textbf{I2C DHT20 + Modbus RS485 + Analog Soil} & \textbf{3 tầng: TinyML + Gateway AI + Gemini LLM} & \textbf{Có (SQLite Buffer + Edge Fallback + AP Web)} & \textbf{Mạng ESP-NOW Plug \& Play + NVS} & \textbf{Kiến trúc mở chi phí thấp, áp dụng Cơ chế Đơn chủ quyền điều khiển chống Split-Brain.} \\
+\textbf{Đề tài Smart Greenhouse (nhóm đề xuất)} & \textbf{I2C DHT20 + Modbus RS485 + analog soil} & \textbf{3 tầng: TinyML + Gateway AI + Gemini LLM} & \textbf{Có (SQLite buffer + AP Web \texttt{192.168.4.1})} & \textbf{Mạng ESP-NOW plug-and-play + NVS} & \textbf{Kiến trúc mở chi phí thấp, tách bạch ranh giới Gateway--CoreIOT RuleChain chống xung đột split-brain.} \\
 \hline
 \end{tabularx}
 \end{table}
 
 \subsection{Mục tiêu đề tài}
 
-\noindent\textbf{Mục tiêu tổng quát:} Xây dựng hoàn chỉnh một hệ thống IoT quan trắc và điều khiển nhà kính thông minh theo mô hình kiến trúc 5 lớp chuẩn học thuật \cite{co3037_slides}, vận hành trên mạch \textbf{ESP32-S3 (YoloUNO)}, \textbf{PC IoT Gateway} và nền tảng đám mây \textbf{CoreIOT}, đảm bảo tính tin cậy, không xung đột điều khiển và duy trì an toàn khi mất kết nối Internet.
+\noindent\textbf{Mục tiêu tổng quát:} Xây dựng hoàn chỉnh một hệ thống IoT quan trắc và điều khiển nhà kính thông minh theo mô hình kiến trúc 5 lớp chuẩn học thuật \cite{co3037_slides}, vận hành trên mạch \textbf{ESP32-S3 (YoloUNO)}, \textbf{PC IoT Gateway} và nền tảng đám mây \textbf{CoreIOT}, đảm bảo tính tin cậy, không xung đột điều khiển và toàn vẹn dữ liệu khi mất kết nối Internet.
 
-\noindent\textbf{Các mục tiêu cụ thể, đo lường được (sẽ kiểm chứng ở Chương~4):}
+\noindent\textbf{Các mục tiêu cụ thể, đo lường được (kiểm chứng tại Chương~4):}
 \begin{enumerate}
     \item \textbf{Hiệu năng TinyML tại biên:} Mô hình phân loại 3 trạng thái vi khí hậu (\texttt{OPTIMAL}, \texttt{HEAT\_STRESS\_DRY}, \texttt{DISEASE\_MOLD\_RISK}) đạt độ chính xác trên tập kiểm thử độc lập $\ge 95\%$, dung lượng tệp FlatBuffer $< 4\,\text{KB}$ và thời gian suy luận $< 1\,\text{ms}$ trên ESP32-S3.
-    \item \textbf{Độ trễ truyền thông và điều khiển:} Độ trễ gửi telemetry MQTT QoS=1 lên CoreIOT $< 500\,\text{ms}$, độ trễ truyền lệnh điều khiển từ Dashboard cục bộ xuống chấp hành $< 500\,\text{ms}$ và thời gian phản hồi cảnh báo vượt ngưỡng $< 5\,\text{s}$.
-    \item \textbf{Độ tin cậy mạng cục bộ ESP-NOW và Modbus RS485:} Tỉ lệ mất gói ESP-NOW trong phạm vi $10\,\text{m}$ đạt $< 2\%$; phát hiện tự động (Plug \& Play) cảm biến công nghiệp Modbus RTU RS485 qua kiểm tra khung CRC-16, tự ngắt tải an toàn sau $45\,\text{s}$ nếu Slave mất liên lạc Master.
-    \item \textbf{Toàn vẹn dữ liệu và chủ quyền điều khiển khi mất mạng:} Tỉ lệ lưu đệm và đồng bộ bù gói tin SQLite khi mất Internet đạt $100\%$; triệt tiêu hoàn toàn xung đột điều khiển giữa Gateway và CoreIOT RuleChain thông qua máy trạng thái Đơn chủ quyền (\texttt{MANUAL} / \texttt{AUTO\_CLOUD} / \texttt{AUTO\_EDGE\_FALLBACK}, hysteresis $15\,\text{s}$).
-    \item \textbf{Khả năng bảo trì từ xa:} Cập nhật firmware không dây (OTA) qua Wi-Fi cho bản biên dịch $\approx 1{,}1\,\text{MB}$ hoàn tất trong $< 60\,\text{s}$ và xác minh đổi phiên bản thành công.
-    \item \textbf{Hoàn thiện hệ sinh thái ứng dụng:} Cung cấp đồng thời 3 giao diện giám sát--điều khiển (ESP32 AP Webserver \texttt{192.168.4.1}, FastAPI Local Dashboard \texttt{localhost:8080} có ghi nhận sự kiện/CSV + Trợ lý Gemini LLM, và CoreIOT Cloud Dashboard + RuleChain + Notification).
+    \item \textbf{Độ trễ truyền thông và điều khiển:} Độ trễ gửi telemetry MQTT QoS=1 lên CoreIOT $< 500\,\text{ms}$, độ trễ truyền lệnh điều khiển từ dashboard cục bộ xuống thiết bị chấp hành $< 500\,\text{ms}$ và thời gian phản hồi cảnh báo vượt ngưỡng $< 5\,\text{s}$.
+    \item \textbf{Độ tin cậy mạng cục bộ ESP-NOW và Modbus RS485:} Tỉ lệ mất gói ESP-NOW trong phạm vi $10\,\text{m}$ đạt $< 2\%$; phát hiện tự động (plug-and-play) cảm biến công nghiệp Modbus RTU RS485 qua kiểm tra khung CRC-16, tự ngắt tải an toàn sau $45\,\text{s}$ nếu Slave mất liên lạc Master.
+    \item \textbf{Toàn vẹn dữ liệu và phân quyền điều khiển:} Tỉ lệ lưu đệm và đồng bộ bù gói tin SQLite khi mất Internet đạt $100\%$; triệt tiêu hoàn toàn xung đột điều khiển giữa Gateway và CoreIOT RuleChain thông qua máy trạng thái 2 quyền (\texttt{MANUAL} / \texttt{AUTO\_CLOUD} --- giao $100\%$ điều khiển tự động cho CoreIOT RuleChain).
+    \item \textbf{Khả năng bảo trì từ xa:} Cập nhật firmware không dây (OTA) qua Wi-Fi cho bản biên dịch $\approx 1.1\,\text{MB}$ hoàn tất trong $< 60\,\text{s}$ và xác minh thay đổi phiên bản thành công.
+    \item \textbf{Hoàn thiện hệ sinh thái ứng dụng:} Cung cấp đồng thời 3 giao diện giám sát--điều khiển (ESP32 AP Webserver \texttt{192.168.4.1}, FastAPI local dashboard \texttt{localhost:8080} có ghi nhận sự kiện/CSV + trợ lý Gemini LLM, và CoreIOT Cloud Dashboard + RuleChain + Notification).
 \end{enumerate}
 
 \subsection{Đề xuất tính năng hệ thống}
@@ -81,34 +81,34 @@ Toàn bộ yêu cầu nghiệp vụ của hệ thống được chuẩn hóa th�
 \hline
 \textbf{Mã} & \textbf{Mô tả cụ thể tính năng (có thể kiểm chứng)} & \textbf{Thiết bị thực hiện} & \textbf{Mức ưu tiên} \\
 \hline
-\textbf{F01} & Đo nhiệt độ, độ ẩm không khí qua I2C DHT20 và/hoặc cảm biến công nghiệp Modbus RTU RS485 (tự dò ưu tiên ID \texttt{0x04}, kiểm tra CRC-16), đo độ ẩm đất Analog, lọc nhiễu 2 tầng Median-5 + EMA ($\alpha=0{,}25$) chu kỳ $2\,\text{s}$ và hiển thị LCD 16x2 I2C. & Master YoloUNO \& Slave Node & Bắt buộc \\
+\textbf{F01} & Đo nhiệt độ, độ ẩm không khí qua I2C DHT20 và/hoặc cảm biến công nghiệp Modbus RTU RS485 (tự dò ưu tiên ID \texttt{0x04}, kiểm tra CRC-16), đo độ ẩm đất analog, lọc nhiễu 2 tầng Median-5 + EMA ($\alpha = 0.25$) chu kỳ $2\,\text{s}$ và hiển thị LCD $16\times 2$ I2C. & Master YoloUNO \& Slave Node & Bắt buộc \\
 \hline
-\textbf{F02} & Huấn luyện mô hình mạng MLP (3.000 mẫu, chuẩn hóa Z-score), xuất mảng C \texttt{model.h} ($< 4\,\text{KB}$) và chạy suy luận TinyML chu kỳ $5\,\text{s}$ trực tiếp trên ESP32-S3 để phân loại 3 trạng thái vi khí hậu và nội suy VPD. & PC (\texttt{ai\_training/}) $\rightarrow$ Master YoloUNO & Bắt buộc \\
+\textbf{F02} & Huấn luyện mô hình mạng MLP (3,000 mẫu, chuẩn hóa Z-score), xuất mảng C \texttt{model.h} ($< 4\,\text{KB}$) và chạy suy luận TinyML chu kỳ $5\,\text{s}$ trực tiếp trên ESP32-S3 để phân loại 3 trạng thái vi khí hậu và nội suy VPD. & PC (\texttt{ai\_training/}) $\rightarrow$ Master YoloUNO & Bắt buộc \\
 \hline
-\textbf{F03} & Kết nối không dây đa node qua ESP-NOW: tự phát hiện thiết bị Plug \& Play (bitmask 16-bit), ghép đôi bảo mật PMK/LMK lưu Flash NVS, gửi Heartbeat $3\,\text{s}$, khóa điều khiển khi mất tín hiệu $> 30\,\text{s}$ và tự ngắt tải Failsafe sau $45\,\text{s}$. & Master YoloUNO $\leftrightarrow$ Slave Nodes & Bắt buộc \\
+\textbf{F03} & Kết nối không dây đa node qua ESP-NOW: tự phát hiện thiết bị plug-and-play (bitmask 16-bit), ghép đôi bảo mật PMK/LMK lưu Flash NVS, gửi Heartbeat chu kỳ $3\,\text{s}$, khóa điều khiển khi mất tín hiệu $> 30\,\text{s}$ và tự ngắt tải fail-safe sau $45\,\text{s}$. & Master YoloUNO $\leftrightarrow$ Slave Nodes & Bắt buộc \\
 \hline
-\textbf{F04} & Cung cấp Webserver cục bộ qua Wi-Fi SoftAP \texttt{SmartGreenhouse-AP} tích hợp Captive Portal DNS (\texttt{192.168.4.1}) để xem số liệu, duyệt kết nạp/xóa Slave NVS và bật/tắt quạt, bơm, đèn tại chỗ không cần Internet. & Master YoloUNO & Bắt buộc \\
+\textbf{F04} & Cung cấp webserver cục bộ qua Wi-Fi SoftAP \texttt{SmartGreenhouse-AP} tích hợp Captive Portal DNS (\texttt{192.168.4.1}) để xem số liệu, duyệt kết nạp/xóa Slave NVS và bật/tắt quạt, bơm, đèn tại chỗ không cần Internet. & Master YoloUNO & Bắt buộc \\
 \hline
-\textbf{F05} & Vận hành PC IoT Gateway đọc USB CDC Serial JSON, đồng bộ đa thiết bị lên CoreIOT qua Gateway MQTT API (\texttt{v1/gateway/*}), lưu đệm SQLite WAL khi mất mạng và đồng bộ bù $100\%$, thực thi Cơ chế Đơn chủ quyền điều khiển (\texttt{AUTO\_CLOUD} / \texttt{AUTO\_EDGE\_FALLBACK}). & PC IoT Gateway (Python) & Bắt buộc \\
+\textbf{F05} & Vận hành PC IoT Gateway đọc USB CDC Serial JSON, đồng bộ đa thiết bị lên CoreIOT qua Gateway MQTT API (\texttt{v1/gateway/*}), lưu đệm SQLite WAL khi mất mạng và đồng bộ bù $100\%$, thực thi phân quyền \texttt{MANUAL} / \texttt{AUTO\_CLOUD} (không tự điều khiển chồng lấn đám mây). & PC IoT Gateway (Python) & Bắt buộc \\
 \hline
-\textbf{F06} & Chạy thuật toán Gateway AI phân tích cửa sổ trượt $60$ mẫu để dự báo nhiệt độ, độ ẩm, VPD trước $60$ phút, phát hiện sớm sốc nhiệt ($|\Delta T/\Delta t| > 1{,}0^\circ\text{C/phút}$) và đọng sương; hiển thị qua FastAPI Local Dashboard (\texttt{localhost:8080}) kèm ghi log sự kiện SQLite và xuất CSV. & PC IoT Gateway (Python + FastAPI) & Bắt buộc \\
+\textbf{F06} & Chạy thuật toán Gateway AI phân tích cửa sổ trượt $60$ mẫu để dự báo nhiệt độ, độ ẩm, VPD trước $60$ phút, phát hiện sớm sốc nhiệt ($|\Delta T/\Delta t| > 1.0\,^\circ\text{C/phút}$) và đọng sương; hiển thị qua FastAPI local dashboard (\texttt{localhost:8080}) kèm ghi log sự kiện SQLite và xuất CSV. & PC IoT Gateway (Python + FastAPI) & Bắt buộc \\
 \hline
 \textbf{F07} & Trực quan hóa dữ liệu thời gian thực trên CoreIOT Dashboard, thực thi logic tự động bật/tắt quạt--bơm bằng CoreIOT RuleChain khi \texttt{control\_mode == "AUTO"} (chủ quyền chính khi trực tuyến) và gửi cảnh báo Notification/Telegram khi vượt ngưỡng. & CoreIOT Cloud (\texttt{app.coreiot.io}) & Bắt buộc \\
 \hline
-\textbf{F08} & Hỗ trợ cập nhật firmware không dây (ArduinoOTA) qua Wi-Fi cho Master Node và tích hợp Trợ lý ảo Nông học Google Gemini LLM phân tích sinh lý theo 5 hồ sơ cây trồng, trả lời câu hỏi tự nhiên và gợi ý thao tác chấp hành. & Master YoloUNO + PC Gateway (Gemini REST API) & Mở rộng \\
+\textbf{F08} & Hỗ trợ cập nhật firmware không dây (ArduinoOTA) qua Wi-Fi cho Master Node và tích hợp trợ lý ảo nông học Google Gemini LLM phân tích sinh lý theo 5 hồ sơ cây trồng, trả lời câu hỏi tự nhiên và gợi ý thao tác chấp hành. & Master YoloUNO + PC Gateway (Gemini REST API) & Mở rộng \\
 \hline
 \end{tabularx}
 \end{table}
 
 \subsection{Phạm vi và giới hạn}
 
-Trong khuôn khổ Bài tập lớn học kỳ HK261, hệ thống xác định rõ phạm vi triển khai và giới hạn thử nghiệm như sau:
+Trong khuôn khổ bài tập lớn học kỳ HK261, hệ thống xác định rõ phạm vi triển khai và giới hạn thử nghiệm như sau:
 \begin{itemize}
-    \item \textbf{Phạm vi phần cứng và môi trường thử nghiệm:} Hệ thống được triển khai và kiểm chứng trên mô hình thực nghiệm phòng lab gồm 01 Master Node YoloUNO (ESP32-S3), 01--02 Slave Node (YoloUNO / ESP32 DevKit), cảm biến I2C DHT20, cảm biến công nghiệp Modbus RTU RS485 đo nhiệt độ--độ ẩm không khí, màn hình LCD 16x2 I2C cùng các cơ cấu chấp hành mẫu 5V DC (quạt PWM, bơm mini, module đèn 4-LED RGB NeoPixel Grow Light). Chưa triển khai vỏ chống nước chuẩn công nghiệp IP65, nguồn điện mặt trời độc lập hay bộ khởi động từ công suất lớn 220V AC.
-    \item \textbf{Phạm vi dữ liệu AI:} Bộ dữ liệu huấn luyện TinyML gồm $3.000$ mẫu được sinh theo mô hình động học vi khí hậu nhà kính chuẩn CEA/FAO có phân bố nhiễu thực nghiệm; thuật toán dự báo 60 phút trên Gateway dùng hồi quy tuyến tính ngắn hạn trên cửa sổ trượt 60 mẫu gần nhất. Do đó, các mô hình phù hợp cho minh chứng kỹ thuật và vận hành mô hình lab, cần thu thập thêm chuỗi dữ liệu thực địa nhiều tuần nếu đưa vào trang trại sản xuất thương mại.
-    \item \textbf{Phạm vi OTA và mạng:} Tính năng cập nhật firmware OTA (\texttt{T14}) sử dụng giao thức \texttt{ArduinoOTA} trên mạng Wi-Fi cục bộ (LAN); không triển khai hệ thống ThingsBoard tự host bằng Docker (\texttt{N07}) hay Tasmota (\texttt{T01}), BLE (\texttt{T03}).
+    \item \textbf{Phạm vi phần cứng và môi trường thử nghiệm:} Hệ thống được triển khai và kiểm chứng trên mô hình thực nghiệm phòng thí nghiệm gồm 01 Master Node YoloUNO (ESP32-S3), 01--02 Slave Node (YoloUNO / ESP32 DevKit), cảm biến I2C DHT20, cảm biến công nghiệp Modbus RTU RS485 đo nhiệt độ--độ ẩm không khí, màn hình LCD $16\times 2$ I2C cùng các cơ cấu chấp hành mẫu $5\,\text{V}$ DC (quạt PWM, bơm mini, module đèn 4-LED RGB NeoPixel Grow Light). Hệ thống chưa triển khai vỏ chống nước chuẩn công nghiệp IP65, nguồn điện mặt trời độc lập hay bộ khởi động từ công suất lớn $220\,\text{V}$ AC.
+    \item \textbf{Phạm vi dữ liệu AI:} Bộ dữ liệu huấn luyện TinyML gồm $3,000$ mẫu được sinh theo mô hình động học vi khí hậu nhà kính chuẩn CEA/FAO có hiệu chuẩn nhiễu cảm biến DHT20 thực tế; thuật toán dự báo $60$ phút trên Gateway dùng hồi quy tuyến tính ngắn hạn trên cửa sổ trượt $60$ mẫu gần nhất. Do đó, các mô hình phù hợp cho minh chứng kỹ thuật và vận hành mô hình phòng thí nghiệm, cần thu thập thêm chuỗi dữ liệu thực địa nhiều tuần nếu đưa vào trang trại sản xuất thương mại.
+    \item \textbf{Phạm vi OTA và mạng:} Tính năng cập nhật firmware OTA (\texttt{T14}) sử dụng giao thức \texttt{ArduinoOTA} trên mạng Wi-Fi cục bộ (LAN); hệ thống không triển khai nền tảng ThingsBoard tự lưu trữ bằng Docker (\texttt{N07}), Tasmota (\texttt{T01}) hay BLE (\texttt{T03}).
 \end{itemize}
 
 \subsection{Cấu trúc báo cáo}
 
-Phần còn lại của báo cáo được tổ chức thành năm chương tiếp theo cùng Danh mục Tài liệu tham khảo và Phụ lục. \textbf{Chương~2} phân tích kiến trúc tổng thể theo mô hình IoT 5 lớp, phân rã chức năng, phân tích lựa chọn công nghệ từng lớp (trong đó nhấn mạnh Cơ chế Đơn chủ quyền điều khiển chống xung đột Gateway--RuleChain) và ánh xạ trực tiếp vào thang điểm \texttt{T01--T15}, \texttt{N01--N07}. \textbf{Chương~3} trình bày chi tiết thiết kế phần cứng, firmware FreeRTOS đa nhân, giao thức ESP-NOW, Modbus RS485, PC IoT Gateway, quy trình huấn luyện/triển khai AI 3 tầng và cấu hình nền tảng CoreIOT. \textbf{Chương~4} mô tả môi trường thử nghiệm, trình bày kết quả đo đạc thực nghiệm, phân tích các sự cố kỹ thuật đã xử lý và đánh giá mức độ đạt mục tiêu. \textbf{Chương~5} tổng kết các kết quả đạt được, chỉ ra hạn chế trung thực và đề xuất hướng mở rộng. Cuối cùng, \textbf{Chương~6} cung cấp hướng dẫn cài đặt, cấu hình và vận hành mã nguồn đồng bộ hoàn toàn với kho lưu trữ GitHub của nhóm.
+Phần còn lại của báo cáo được tổ chức thành năm chương tiếp theo cùng Danh mục tài liệu tham khảo và Phụ lục. \textbf{Chương~2} phân tích kiến trúc tổng thể theo mô hình IoT 5 lớp, phân rã chức năng, phân tích lựa chọn công nghệ từng lớp (trong đó nhấn mạnh cơ chế đơn chủ quyền điều khiển chống xung đột Gateway--RuleChain) và ánh xạ trực tiếp vào thang điểm \texttt{T01--T15}, \texttt{N01--N07}. \textbf{Chương~3} trình bày chi tiết thiết kế phần cứng, firmware FreeRTOS đa nhân, giao thức ESP-NOW, Modbus RS485, PC IoT Gateway, quy trình huấn luyện/triển khai AI 3 tầng và cấu hình nền tảng CoreIOT. \textbf{Chương~4} mô tả môi trường thử nghiệm, trình bày kết quả đo đạc thực nghiệm, phân tích các sự cố kỹ thuật đã xử lý và đánh giá mức độ đạt mục tiêu. \textbf{Chương~5} tổng kết các kết quả đạt được, chỉ ra hạn chế một cách trung thực và đề xuất hướng mở rộng. Cuối cùng, \textbf{Chương~6} cung cấp hướng dẫn cài đặt, cấu hình và vận hành mã nguồn đồng bộ hoàn toàn với kho lưu trữ GitHub của nhóm.

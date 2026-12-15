@@ -1,32 +1,32 @@
-\section{HIỆN THỰC HỆ THỐNG}
+\section{Hiện thực hệ thống}
 
 \subsection{Phần cứng và sơ đồ kết nối}
 
-Cả Master Node và Slave Node trên bo mạch \textbf{YoloUNO (ESP32-S3)} đều áp dụng quy tắc \textbf{cách ly cổng Grove tuyệt đối} nhằm ngăn chặn xung đột giữa các cơ cấu chấp hành (quạt PWM, máy bơm, đèn RGB NeoPixel) và cảm biến. Cụ thể, mỗi cổng Grove 4 chân trên YoloUNO chứa 2 dây tín hiệu; do đó quạt PWM chiếm trọn cặp \texttt{D3--D4} (\texttt{GPIO 6/7}), máy bơm chiếm trọn cặp \texttt{D5--D6} (\texttt{GPIO 8/9}), đèn quang hợp 4-LED RGB NeoPixel dùng chân \texttt{D7} (\texttt{GPIO 10}), cảm biến độ ẩm đất dùng \texttt{A0} (\texttt{GPIO 1}), bus I2C dùng \texttt{GPIO 11/12} và bus Modbus RS485 dùng \texttt{D9--D10} (\texttt{GPIO 18/21}). Bảng~\ref{tab:pinout} và Hình~\ref{fig:hw_wiring} trình bày chi tiết phân bổ chân GPIO trên cả hai nền tảng YoloUNO và ESP32 DevKit.
+Cả Master Node và Slave Node trên bo mạch \textbf{YoloUNO (ESP32-S3)} đều áp dụng quy tắc \textbf{cách ly cổng Grove tuyệt đối} nhằm ngăn chặn xung đột giữa các cơ cấu chấp hành (quạt PWM, máy bơm, đèn RGB NeoPixel) và cảm biến. Cụ thể, mỗi cổng Grove 4 chân trên YoloUNO chứa 2 dây tín hiệu; do đó quạt PWM sử dụng trọn cặp \texttt{D3--D4} (\texttt{GPIO 6/7}), máy bơm sử dụng trọn cặp \texttt{D5--D6} (\texttt{GPIO 8/9}), đèn quang hợp 4-LED RGB NeoPixel dùng chân \texttt{D7} (\texttt{GPIO 10}), cảm biến độ ẩm đất dùng \texttt{A0} (\texttt{GPIO 1}), bus I2C dùng \texttt{GPIO 11/12} và bus Modbus RS485 dùng \texttt{D9--D10} (\texttt{GPIO 18/21}). Bảng~\ref{tab:pinout} và Hình~\ref{fig:hw_wiring} trình bày chi tiết phân bổ chân GPIO trên cả hai nền tảng YoloUNO và ESP32 DevKit.
 
 \begin{table}[H]
 \centering
-\caption{Bảng phân bổ chân GPIO của Master Node và Slave Node trong mã nguồn}
+\caption{Phân bổ chân GPIO của Master Node và Slave Node trong mã nguồn}
 \label{tab:pinout}
 \footnotesize
 \renewcommand{\arraystretch}{1.16}
 \begin{tabularx}{\textwidth}{|L{3.5cm}|C{2.4cm}|C{2.2cm}|C{2.0cm}|Y|}
 \hline
-\textbf{Ngoại vi / Chức năng} & \textbf{Cổng / Tín hiệu} & \textbf{YoloUNO (Master/Slave)} & \textbf{ESP32 DevKit (Slave)} & \textbf{Ghi chú giao tiếp \& Cách ly} \\
+\textbf{Ngoại vi / chức năng} & \textbf{Cổng / tín hiệu} & \textbf{YoloUNO (Master/Slave)} & \textbf{ESP32 DevKit (Slave)} & \textbf{Ghi chú giao tiếp \& cách ly} \\
 \hline
-DHT20 \& LCD 16x2 & I2C (\texttt{SDA/SCL}) & \texttt{11 / 12} & \texttt{21 / 22} & DHT20 \texttt{0x38}; LCD tự dò \texttt{0x21}, \texttt{0x27}, \texttt{0x3F}; hỗ trợ BH1750/SCD40. \\
+DHT20 \& LCD $16\times 2$ & I2C (\texttt{SDA/SCL}) & \texttt{11 / 12} & \texttt{21 / 22} & DHT20 \texttt{0x38}; LCD tự dò \texttt{0x21}, \texttt{0x27}, \texttt{0x3F}; hỗ trợ BH1750/SCD40. \\
 \hline
-Cảm biến RS485 (\texttt{T02}) & UART2 (\texttt{TX/RX}) & \texttt{18 (D9) / 21 (D10)} & \texttt{17 / 16} & Modbus RTU 8N1, tự quét 9600/4800 baud và tự đảo chiều TX/RX. \\
+Cảm biến RS485 (\texttt{T02}) & UART2 (\texttt{TX/RX}) & \texttt{18 (D9) / 21 (D10)} & \texttt{17 / 16} & Modbus RTU 8N1, tự quét 9,600/4,800 baud và tự đảo chiều TX/RX. \\
 \hline
 Quạt thông gió (PWM) & Grove \texttt{D3--D4} & \texttt{6} (cặp \texttt{7}) & \texttt{18} & \texttt{0\%}/\texttt{100\%} xuất DC thuần; \texttt{1--99\%} xuất PWM \texttt{analogWrite}; chân cặp giữ LOW. \\
 \hline
-Máy bơm tưới mini 5V & Grove \texttt{D5--D6} & \texttt{8} (cặp \texttt{9}) & \texttt{19} & Active HIGH (\texttt{RELAY\_ACTIVE\_LOW=false}) cho module USB Pump Switch. \\
+Máy bơm tưới mini $5\,\text{V}$ & Grove \texttt{D5--D6} & \texttt{8} (cặp \texttt{9}) & \texttt{19} & Active HIGH (\texttt{RELAY\_ACTIVE\_LOW=false}) cho module USB Pump Switch. \\
 \hline
-Đèn Grow Light 4-LED RGB & Grove \texttt{D7} (SIG) & \texttt{10} & \texttt{23} & NeoPixel WS2812B 4 LED, nhận diện 1 lần lúc boot tránh glitch DIN. \\
+Đèn Grow Light 4-LED RGB & Grove \texttt{D7} (SIG) & \texttt{10} & \texttt{23} & NeoPixel WS2812B 4 LED, nhận diện 1 lần lúc khởi động tránh nhiễu xung DIN. \\
 \hline
-Độ ẩm đất Analog & \texttt{A0} (ADC1) & \texttt{1} & \texttt{34} & Nội suy tuyến tính 12-bit, tự kiểm tra cắm/rút bằng pull-up/down. \\
+Độ ẩm đất analog & \texttt{A0} (ADC1) & \texttt{1} & \texttt{34} & Nội suy tuyến tính 12-bit, tự kiểm tra cắm/rút bằng pull-up/pull-down. \\
 \hline
-LED trạng thái / NeoPixel & Onboard & \texttt{48 / 45} & \texttt{2 / --} & Báo trạng thái kết nối và màu nhãn TinyML (Xanh/Cam/Tím). \\
+LED trạng thái & Onboard & \texttt{48} & \texttt{2} & Báo trạng thái hoạt động và kết nối của bo mạch. \\
 \hline
 Nút nhấn BOOT & \texttt{INPUT\_PULLUP} & \texttt{0} & \texttt{0} & Trên Slave: nhấn giữ $3\,\text{s}$ để xóa Flash NVS và tìm Master mới. \\
 \hline
@@ -39,20 +39,20 @@ Nút nhấn BOOT & \texttt{INPUT\_PULLUP} & \texttt{0} & \texttt{0} & Trên Slav
 \begin{tikzpicture}[
     font=\footnotesize,
     >=Stealth,
-    sens/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=1.1cm, text width=3.8cm},
-    mcu/.style={draw=bkaccent, very thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=4.4cm, text width=4.3cm},
-    act/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!6, align=center, minimum height=1.1cm, text width=3.8cm},
+    sens/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=1.1cm, text width=3.85cm},
+    mcu/.style={draw=bkaccent, very thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=4.4cm, text width=4.35cm},
+    act/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!6, align=center, minimum height=1.1cm, text width=3.85cm},
     arr/.style={->, thick, draw=black!75},
     bi/.style={<->, thick, draw=black!75}
 ]
-    \node[sens] (i2c) {\textbf{I2C Bus (DHT20 + LCD)}\\SDA=GPIO11, SCL=GPIO12\\Addr: \texttt{0x38}, \texttt{0x21}};
-    \node[sens, below=0.45cm of i2c] (rs485) {\textbf{RS485 Air Temp/Humi}\\UART2 TX=18, RX=21\\Modbus RTU ID=\texttt{0x04} (T02)};
-    \node[sens, below=0.45cm of rs485] (soil) {\textbf{Cảm biến Độ ẩm đất}\\Analog ADC1 (\texttt{A0/GPIO1})\\Plug \& Play Pull-up/down};
+    \node[sens] (i2c) {\textbf{Bus I2C (DHT20 + LCD)}\\SDA=GPIO 11, SCL=GPIO 12\\Địa chỉ: \texttt{0x38}, \texttt{0x21}};
+    \node[sens, below=0.45cm of i2c] (rs485) {\textbf{RS485 nhiệt ẩm không khí}\\UART2 TX=18, RX=21\\Modbus RTU ID=\texttt{0x04} (T02)};
+    \node[sens, below=0.45cm of rs485] (soil) {\textbf{Cảm biến độ ẩm đất}\\Analog ADC1 (\texttt{A0/GPIO 1})\\Plug-and-play pull-up/down};
 
-    \node[mcu, right=1.1cm of rs485] (yolo) {\textbf{YoloUNO (ESP32-S3)}\\\textbf{Dual-Core 240 MHz}\\[5pt]8 MB Flash $\cdot$ 320 KB SRAM\\Native USB-C CDC (PC GW)\\Wi-Fi AP + ESP-NOW\\(Cả Master \& Slave\\dùng chung sơ đồ cổng)};
+    \node[mcu, right=1.1cm of rs485] (yolo) {\textbf{YoloUNO (ESP32-S3)}\\\textbf{Dual-Core $240\,\text{MHz}$}\\[5pt]$8\,\text{MB}$ Flash $\cdot$ $320\,\text{KB}$ SRAM\\Native USB-C CDC (PC GW)\\Wi-Fi AP + ESP-NOW\\(Master \& Slave\\dùng chung sơ đồ cổng)};
 
     \node[act, right=1.1cm of yolo, yshift=1.55cm] (fan) {\textbf{Quạt thông gió (PWM)}\\Grove \texttt{D3--D4} (GPIO 6/7)\\DC 0/100\% + PWM 1--99\%};
-    \node[act, right=1.1cm of yolo] (pump) {\textbf{Máy bơm tưới 5V}\\Grove \texttt{D5--D6} (GPIO 8/9)\\Digital Active HIGH};
+    \node[act, right=1.1cm of yolo] (pump) {\textbf{Máy bơm tưới $5\,\text{V}$}\\Grove \texttt{D5--D6} (GPIO 8/9)\\Digital Active HIGH};
     \node[act, right=1.1cm of yolo, yshift=-1.55cm] (rgb) {\textbf{Đèn Grow Light 4-LED}\\Grove \texttt{D7} (GPIO 10)\\WS2812B NeoPixel RGB};
 
     \draw[bi] (i2c.east) -- ++(0.4,0) |- ([yshift=1.4cm]yolo.west);
@@ -68,7 +68,7 @@ Nút nhấn BOOT & \texttt{INPUT\_PULLUP} & \texttt{0} & \texttt{0} & Trên Slav
 \label{fig:hw_wiring}
 \end{figure}
 
-Hình~\ref{fig:hw_rs485_photo} minh họa đầu dò cảm biến nhiệt độ--độ ẩm không khí chuẩn công nghiệp RS485 thực tế (vỏ lọc PE trắng, thân lục giác đồng chống ẩm) sử dụng cho yếu tố \texttt{T02} cùng vị trí đặt ảnh tổng thể hệ thống phần cứng hoàn chỉnh.
+Hình~\ref{fig:hw_rs485_photo} minh họa đầu dò cảm biến nhiệt độ--độ ẩm không khí chuẩn công nghiệp RS485 thực tế (vỏ lọc PE trắng, thân lục giác đồng chống ẩm) sử dụng cho yếu tố \texttt{T02} cùng khung đặt ảnh tổng thể hệ thống phần cứng hoàn chỉnh.
 
 \begin{figure}[H]
 \centering
@@ -80,7 +80,7 @@ Hình~\ref{fig:hw_rs485_photo} minh họa đầu dò cảm biến nhiệt độ-
 \hfill
 \begin{subfigure}[t]{0.50\textwidth}
     \centering
-    \demoimageboxsmall{picture/demo_hardware_rig.jpg}{Tổng thể mô hình phần cứng}{Chụp toàn cảnh Master YoloUNO + Slave Node + LCD 16x2 + Quạt + Bơm + Đèn Grow Light + cảm biến RS485 nối PC Gateway}
+    \demoimageboxsmall{picture/demo_hardware_rig.jpg}{Tổng thể mô hình phần cứng}{Chụp toàn cảnh Master YoloUNO, Slave Node, LCD 16x2, quạt, bơm, đèn Grow Light và cảm biến RS485 nối PC Gateway}
     \caption{Mô hình phần cứng hoàn chỉnh trong phòng thí nghiệm}
 \end{subfigure}
 \caption{Phần cứng cảm biến công nghiệp Modbus RS485 và mô hình lắp đặt thực tế}
@@ -91,7 +91,7 @@ Hình~\ref{fig:hw_rs485_photo} minh họa đầu dò cảm biến nhiệt độ-
 
 \subsubsection{Master Node YoloUNO (\texttt{T02, T04, T06, T07, T14})}
 
-Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển bằng C++/Arduino trên \textbf{PlatformIO} (\texttt{platform = espressif32@6.12.0}, \texttt{board = yolo\_uno}, chia sẻ thư viện và board definition từ \texttt{firmware/shared/}). Để đảm bảo tính đáp ứng thời gian thực và tránh khóa nghẽn I/O, Master Node tổ chức \textbf{6 tác vụ FreeRTOS} phân bổ lên 2 nhân CPU Xtensa LX7 (Bảng~\ref{tab:rtos_tasks} và Hình~\ref{fig:rtos_dualcore}), bảo vệ toàn bộ dữ liệu dùng chung bằng \textbf{FreeRTOS Mutex} (\texttt{glob\_data\_mutex}). Lưu ý kỹ thuật quan trọng trên ESP-IDF/ESP32 là kích thước stack trong \texttt{xTaskCreatePinnedToCore} tính theo \textbf{byte} (không phải word); vì vậy tác vụ \texttt{TinyML} được cấp $8.192\,\text{B}$ và các tác vụ còn lại tối thiểu $4.096\,\text{B}$ để tránh lỗi \texttt{Stack canary watchpoint triggered} \cite{co3037_slides}.
+Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển bằng C++/Arduino trên \textbf{PlatformIO} (\texttt{platform = espressif32@6.12.0}, \texttt{board = yolo\_uno}, chia sẻ thư viện và định nghĩa bo mạch từ \texttt{firmware/shared/}). Để đảm bảo tính đáp ứng thời gian thực và tránh khóa nghẽn I/O, Master Node tổ chức \textbf{6 tác vụ FreeRTOS} phân bổ lên 2 nhân CPU Xtensa LX7 (Bảng~\ref{tab:rtos_tasks} và Hình~\ref{fig:rtos_dualcore}), bảo vệ toàn bộ dữ liệu dùng chung bằng \textbf{FreeRTOS Mutex} (\texttt{glob\_data\_mutex}). Lưu ý kỹ thuật quan trọng trên ESP-IDF/ESP32 là kích thước stack trong \texttt{xTaskCreatePinnedToCore} tính theo \textbf{byte} (không phải word); vì vậy tác vụ \texttt{TinyML} được cấp $8,192\,\text{B}$ và các tác vụ còn lại tối thiểu $4,096\,\text{B}$ để tránh lỗi \texttt{Stack canary watchpoint triggered} \cite{co3037_slides}.
 
 \begin{table}[H]
 \centering
@@ -101,19 +101,19 @@ Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển b�
 \renewcommand{\arraystretch}{1.16}
 \begin{tabularx}{\textwidth}{|L{2.5cm}|C{1.3cm}|C{1.6cm}|C{1.2cm}|C{1.6cm}|Y|}
 \hline
-\textbf{Tên Task} & \textbf{Core} & \textbf{Stack (B)} & \textbf{Prio} & \textbf{Chu kỳ} & \textbf{Nhiệm vụ chính} \\
+\textbf{Tên tác vụ} & \textbf{Nhân CPU} & \textbf{Stack (B)} & \textbf{Ưu tiên} & \textbf{Chu kỳ} & \textbf{Nhiệm vụ chính} \\
 \hline
-\texttt{SensorLCD} & Core 1 & 4.096 & 2 & $2\,\text{s}$ & Đọc DHT20, RS485, Soil, Ext I2C; lọc Median-5 + EMA; tính VPD; cập nhật LCD \& NeoPixel. \\
+\texttt{SensorLCD} & Core 1 & 4,096 & 2 & $2\,\text{s}$ & Đọc DHT20, RS485, soil, ext I2C; lọc Median-5 + EMA; tính VPD; cập nhật LCD $16\times 2$. \\
 \hline
-\texttt{TinyML} & Core 1 & 8.192 & 1 & $5\,\text{s}$ & Chuẩn hóa Z-score 4 đặc trưng, gọi \texttt{interpreter->Invoke()} phân loại 3 lớp. \\
+\texttt{TinyML} & Core 1 & 8,192 & 1 & $5\,\text{s}$ & Chuẩn hóa Z-score 4 đặc trưng, gọi \texttt{interpreter->Invoke()} phân loại 3 lớp. \\
 \hline
-\texttt{WebServer} & Core 0 & 4.096 & 1 & Liên tục & Phát Wi-Fi AP \texttt{SmartGreenhouse-AP}, Captive Portal DNS 53, phục vụ HTTP cổng 80. \\
+\texttt{WebServer} & Core 0 & 4,096 & 1 & Liên tục & Phát Wi-Fi AP \texttt{SmartGreenhouse-AP}, Captive Portal DNS 53, phục vụ HTTP cổng 80. \\
 \hline
-\texttt{ESP-NOW} & Core 0 & 4.096 & 1 & $3\,\text{s}$ / Sự kiện & Quản lý ghép đôi NVS, phát telemetry, nhận Heartbeat và chuyển lệnh xuống Slave. \\
+\texttt{ESP-NOW} & Core 0 & 4,096 & 1 & $3\,\text{s}$ / sự kiện & Quản lý ghép đôi NVS, phát telemetry, nhận Heartbeat và chuyển lệnh xuống Slave. \\
 \hline
-\texttt{OTA} & Core 0 & 4.096 & 1 & $50\,\text{ms}$ & Chạy \texttt{ArduinoOTA.handle()} lắng nghe nạp firmware không dây qua Wi-Fi. \\
+\texttt{OTA} & Core 0 & 4,096 & 1 & $50\,\text{ms}$ & Chạy \texttt{ArduinoOTA.handle()} lắng nghe nạp firmware không dây qua Wi-Fi. \\
 \hline
-\texttt{SerialUp} & Core 0 & 4.096 & 1 & $2\,\text{s}$ / Tức thời & Đóng gói JSON nguyên tử qua \texttt{Serial.write()}, hỗ trợ đánh thức tức thời $\ge 80\,\text{ms}$. \\
+\texttt{SerialUp} & Core 0 & 4,096 & 1 & $2\,\text{s}$ / tức thời & Đóng gói JSON nguyên tử qua \texttt{Serial.write()}, hỗ trợ đánh thức tức thời $\ge 80\,\text{ms}$. \\
 \hline
 \end{tabularx}
 \end{table}
@@ -125,22 +125,22 @@ Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển b�
     font=\scriptsize,
     >=Stealth,
     corebox/.style={draw=bkblue, thick, rounded corners=4pt, fill=blue!3, inner sep=7pt},
-    task/.style={draw=bkaccent, thick, rounded corners=2pt, fill=white, align=center, minimum height=0.85cm, text width=3.1cm},
-    sync/.style={draw=bkwarn, very thick, rounded corners=4pt, fill=orange!10, align=center, minimum height=1.2cm, text width=3.0cm}
+    task/.style={draw=bkaccent, thick, rounded corners=2pt, fill=white, align=center, minimum height=0.85cm, text width=3.15cm},
+    sync/.style={draw=bkwarn, very thick, rounded corners=4pt, fill=orange!10, align=center, minimum height=1.2cm, text width=3.05cm}
 ]
-    \node[task] (t1) {\textbf{SensorLCD (Prio 2)}\\DHT20, RS485, LCD\\Median-5 + EMA (2 s)};
-    \node[task, below=0.45cm of t1] (t2) {\textbf{TinyML (Prio 1)}\\TFLM 10 KB Arena\\MLP Inference (5 s)};
+    \node[task] (t1) {\textbf{SensorLCD (Prio 2)}\\DHT20, RS485, LCD\\Median-5 + EMA ($2\,\text{s}$)};
+    \node[task, below=0.45cm of t1] (t2) {\textbf{TinyML (Prio 1)}\\TFLM $10\,\text{KB}$ Arena\\Suy luận MLP ($5\,\text{s}$)};
     \node[task, below=0.45cm of t2] (tloop) {\textbf{loop() Serial RX}\\Nhận lệnh từ PC GW\\(\texttt{FAN\_PWM}, \texttt{SLAVE\_CMD})};
 
-    \node[sync, right=1.15cm of t2] (mtx) {\textbf{Shared State}\\\texttt{glob\_data\_mutex}\\(FreeRTOS Mutex)\\+ \texttt{xTaskNotifyGive}};
+    \node[sync, right=1.15cm of t2] (mtx) {\textbf{Dữ liệu dùng chung}\\\texttt{glob\_data\_mutex}\\(FreeRTOS Mutex)\\+ \texttt{xTaskNotifyGive}};
 
     \node[task, right=1.15cm of mtx, yshift=1.25cm] (t3) {\textbf{WebServer (Prio 1)}\\AP + DNS Captive\\HTTP \texttt{192.168.4.1}};
-    \node[task, below=0.35cm of t3] (t4) {\textbf{ESP-NOW (Prio 1)}\\Peer NVS, PMK/LMK\\Heartbeat / Relay CMD};
-    \node[task, below=0.35cm of t4] (t5) {\textbf{SerialUp + OTA}\\Atomic JSON 2048 B\\\texttt{ArduinoOTA.handle()}};
+    \node[task, below=0.35cm of t3] (t4) {\textbf{ESP-NOW (Prio 1)}\\Peer NVS, PMK/LMK\\Heartbeat / lệnh Slave};
+    \node[task, below=0.35cm of t4] (t5) {\textbf{SerialUp + OTA}\\JSON nguyên tử $2,048\,\text{B}$\\\texttt{ArduinoOTA.handle()}};
 
     \begin{scope}[on background layer]
-        \node[corebox, fit=(t1)(t2)(tloop), label=above:{\footnotesize\bfseries\color{bkblue}Core 1 (Realtime Sensing \& AI)}] {};
-        \node[corebox, draw=bkaccent, fill=teal!3, fit=(t3)(t4)(t5), label=above:{\footnotesize\bfseries\color{bkaccent}Core 0 (Network, Web \& Uplink)}] {};
+        \node[corebox, fit=(t1)(t2)(tloop), label=above:{\footnotesize\bfseries\color{bkblue}Core 1 (Cảm biến thời gian thực \& TinyML)}] {};
+        \node[corebox, draw=bkaccent, fill=teal!3, fit=(t3)(t4)(t5), label=above:{\footnotesize\bfseries\color{bkaccent}Core 0 (Mạng, web \& truyền lên Gateway)}] {};
     \end{scope}
 
     \draw[<->, thick] (t1.east) -| ([xshift=-0.2cm]mtx.north);
@@ -155,37 +155,37 @@ Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển b�
 \label{fig:rtos_dualcore}
 \end{figure}
 
-\noindent\textbf{Hiện thực giao tiếp Modbus RTU RS485 (\texttt{T02}):} Thư viện dùng chung \texttt{RS485Sensor.cpp} (\texttt{firmware/shared/lib/RS485Sensor/}) triển khai đầy đủ khung truy vấn Modbus RTU 8 byte (\texttt{[SlaveID, Func, RegHi, RegLo, CntHi, CntLo, CRCLo, CRCHi]}) với hàm kiểm tra lỗi \textbf{CRC-16/MODBUS} (đa thức \texttt{0xA001}) \cite{modbus2012}. Điểm nổi bật là cơ chế \textbf{tự động dò tìm cấu hình (Auto-Scan)}:
+\noindent\textbf{Hiện thực giao tiếp Modbus RTU RS485 (\texttt{T02}):} Thư viện dùng chung \texttt{RS485Sensor.cpp} (\texttt{firmware/shared/lib/RS485Sensor/}) triển khai đầy đủ khung truy vấn Modbus RTU 8 byte (\texttt{[SlaveID, Func, RegHi, RegLo, CntHi, CntLo, CRCLo, CRCHi]}) với hàm kiểm tra lỗi \textbf{CRC-16/MODBUS} (đa thức \texttt{0xA001}) \cite{modbus2012}. Điểm nổi bật là cơ chế \textbf{tự động dò tìm cấu hình (auto-scan)}:
 \begin{itemize}
-    \item Ưu tiên dò cảm biến nhiệt độ--độ ẩm không khí công nghiệp tại \texttt{RS485\_AIR\_TH\_SLAVE\_ID = 0x04} trên cả hai tốc độ \texttt{9600/4800 baud} và cả hai chiều dây \texttt{TX/RX} (tự động đảo chân nếu cắm ngược cáp Grove), sau đó mới quét dự phòng các địa chỉ \texttt{0x02..0x0A} và \texttt{0x01}.
-    \item Thử tuần tự hàm \texttt{0x03} (7 thanh ghi cho đầu dò đất 7-in-1/4-in-1 hoặc không khí 2-reg), hàm \texttt{0x04} (XY-MD02/SHT20) và hàm \texttt{0x03} (2 thanh ghi chuẩn PR-300BYH-WS-N01). Khi khung 7 thanh ghi trả về các thông số hóa học đất ($EC, pH, N, P, K$) đều bằng $0$ trong khi nhiệt độ $\in [-40, 80]^\circ\text{C}$ và độ ẩm $\in [0, 100]\%$, driver tự phân loại đúng là \texttt{RS485\_AIR\_TH} và hàm \texttt{build\_rs485\_uplink\_json()} loại bỏ hoàn toàn các trường đất giả bằng 0. Nếu mất phản hồi 3 chu kỳ liên tiếp, driver tự chuyển về chế độ quét lại.
+    \item Ưu tiên dò cảm biến nhiệt độ--độ ẩm không khí công nghiệp tại \texttt{RS485\_AIR\_TH\_SLAVE\_ID = 0x04} trên cả hai tốc độ $9,600/4,800\,\text{baud}$ và cả hai chiều dây \texttt{TX/RX} (tự động đảo chân nếu cắm ngược cáp Grove), sau đó mới quét dự phòng các địa chỉ \texttt{0x02..0x0A} và \texttt{0x01}.
+    \item Thử tuần tự hàm \texttt{0x03} (7 thanh ghi cho đầu dò đất 7-in-1/4-in-1 hoặc không khí 2 thanh ghi), hàm \texttt{0x04} (XY-MD02/SHT20) và hàm \texttt{0x03} (2 thanh ghi chuẩn PR-300BYH-WS-N01). Khi khung 7 thanh ghi trả về các thông số hóa học đất ($EC, pH, N, P, K$) đều bằng $0$ trong khi nhiệt độ $\in [-40,\; 80]\,^\circ\text{C}$ và độ ẩm $\in [0,\; 100]\%$, driver tự phân loại đúng là \texttt{RS485\_AIR\_TH} và hàm \texttt{build\_rs485\_uplink\_json()} loại bỏ hoàn toàn các trường đất giả bằng 0. Nếu mất phản hồi 3 chu kỳ liên tiếp, driver tự chuyển về chế độ quét lại.
 \end{itemize}
 
-\noindent\textbf{Xử lý tin cậy phần cứng ngoại vi:} Để khắc phục triệt để các lỗi phần cứng thực tế trên ESP32-S3, firmware bổ sung 3 kỹ thuật bảo vệ: (1) gọi \texttt{ledcDetachPin(pin)} trước khi kiểm tra chân hoặc chuyển quạt về mức DC thuần $0\%/100\%$ nhằm tránh xung PWM làm kẹt mạch quạt; (2) chỉ dò đèn 4-LED RGB Grow Light một lần duy nhất lúc khởi động trước khi gọi \texttt{grow\_light.begin()} để không tạo xung giả trên chân \texttt{DIN} WS2812B khiến đèn tự bật; và (3) mở rộng bộ đệm USB CDC (\texttt{TX=2048 B, RX=1024 B}) kết hợp định dạng toàn bộ chuỗi JSON vào \texttt{json\_buf} rồi đẩy bằng một lệnh \texttt{Serial.write()} nguyên tử tránh vỡ gói JSON khi có log song song.
+\noindent\textbf{Xử lý tin cậy phần cứng ngoại vi:} Để khắc phục triệt để các sự cố phần cứng thực tế trên ESP32-S3, firmware bổ sung 3 kỹ thuật bảo vệ: (1) gọi \texttt{ledcDetachPin(pin)} trước khi kiểm tra chân hoặc chuyển quạt về mức DC thuần $0\%/100\%$ nhằm tránh xung PWM làm mạch điều khiển quạt không khởi động được; (2) chỉ dò đèn 4-LED RGB Grow Light một lần duy nhất lúc khởi động trước khi gọi \texttt{grow\_light.begin()} để không tạo xung giả trên chân \texttt{DIN} WS2812B khiến đèn tự bật; và (3) mở rộng bộ đệm USB CDC (\texttt{TX = 2,048 B, RX = 1,024 B}) kết hợp định dạng toàn bộ chuỗi JSON vào \texttt{json\_buf} rồi truyền bằng một lệnh \texttt{Serial.write()} nguyên tử nhằm tránh vỡ gói JSON khi ghi log song song.
 
 \subsubsection{Slave Node ESP-NOW (\texttt{T02, T06})}
 
 Firmware Slave Node (\texttt{firmware/slave\_node/}) biên dịch chéo cho cả \texttt{yolo\_uno} và \texttt{esp32dev}:
 \begin{itemize}
-    \item \textbf{Tự nhận diện Plug \& Play:} Hàm \texttt{hardware\_scan\_and\_read()} liên tục quét cảm biến/chấp hành gắn vào bo mạch và mã hóa thành bitmask 16-bit \texttt{caps\_mask} (\texttt{CAP\_DHT20} tới \texttt{CAP\_GROW\_LIGHT}).
-    \item \textbf{Thực thi lệnh an toàn luồng (\texttt{cmd\_mux}):} Callback nhận ESP-NOW (\texttt{on\_data\_recv}) chạy trong tác vụ Wi-Fi của Core 0 không trực tiếp thao tác GPIO/I2C mà đẩy lệnh vào hàng đợi bảo vệ bằng \texttt{portMUX\_TYPE cmd\_mux}; hàm \texttt{espnow\_slave\_process\_pending\_cmd()} tại đầu vòng lặp \texttt{loop()} (chu kỳ $5\,\text{ms}$) thực thi an toàn trên Core 1 và đánh dấu \texttt{lcd\_dirty} để cập nhật màn hình không gây trễ.
-    \item \textbf{An toàn độc lập (Watchdog Failsafe):} Nếu quá $45\,\text{s}$ (\texttt{FAILSAFE\_TIMEOUT\_MS}) không nhận tín hiệu từ Master, hàm \texttt{hardware\_failsafe\_shutdown()} tự ngắt toàn bộ quạt, bơm và đèn để chống ngập úng/cháy tải. Nhấn giữ nút \texttt{BOOT} $3\,\text{s}$ sẽ xóa Flash NVS để ghép đôi lại Master mới.
+    \item \textbf{Tự nhận diện plug-and-play:} Hàm \texttt{hardware\_scan\_and\_read()} liên tục quét cảm biến/chấp hành gắn vào bo mạch và mã hóa thành bitmask 16-bit \texttt{caps\_mask} (\texttt{CAP\_DHT20} tới \texttt{CAP\_GROW\_LIGHT}).
+    \item \textbf{Thực thi lệnh an toàn luồng (\texttt{cmd\_mux}):} Callback nhận ESP-NOW (\texttt{on\_data\_recv}) chạy trong tác vụ Wi-Fi của Core 0 không trực tiếp thao tác GPIO/I2C mà đưa lệnh vào hàng đợi bảo vệ bằng \texttt{portMUX\_TYPE cmd\_mux}; hàm \texttt{espnow\_slave\_process\_pending\_cmd()} tại đầu vòng lặp \texttt{loop()} (chu kỳ $5\,\text{ms}$) thực thi an toàn trên Core 1 và đánh dấu \texttt{lcd\_dirty} để cập nhật màn hình không gây trễ.
+    \item \textbf{An toàn độc lập (Watchdog fail-safe):} Nếu quá $45\,\text{s}$ (\texttt{FAILSAFE\_TIMEOUT\_MS}) không nhận tín hiệu từ Master, hàm \texttt{hardware\_failsafe\_shutdown()} tự ngắt toàn bộ quạt, bơm và đèn để chống ngập úng hoặc quá tải. Nhấn giữ nút \texttt{BOOT} $3\,\text{s}$ sẽ xóa Flash NVS để ghép đôi lại Master mới.
 \end{itemize}
 
 \subsubsection{Webserver trên thiết bị (\texttt{T07})}
 
-Tác vụ \texttt{webserver\_task} (\texttt{firmware/master\_node/src/webserver\_task.cpp}) cấu hình ESP32-S3 phát Wi-Fi Access Point \texttt{SmartGreenhouse-AP} (kênh 1, không mật khẩu) kết hợp \textbf{DNS Captive Portal} (cổng 53 chuyển hướng mọi tên miền về \texttt{192.168.4.1}) và HTTP Server cổng 80 lưu HTML/CSS/JS trong \texttt{PROGMEM}. Giao diện gồm 2 Tab: (1) \textit{Màn hình chính} hiển thị $T, RH$, VPD, trạng thái TinyML, số liệu RS485/Soil và nút điều khiển trực tiếp Master cùng từng Slave đã kết nạp; (2) \textit{Cài đặt \& Quản lý Node} cho phép duyệt kết nạp Slave mới, xóa Slave khỏi Flash NVS và theo dõi trạng thái sống/chết theo Heartbeat (Hình~\ref{fig:ap_web}).
+Tác vụ \texttt{webserver\_task} (\texttt{firmware/master\_node/src/webserver\_task.cpp}) cấu hình ESP32-S3 phát Wi-Fi Access Point \texttt{SmartGreenhouse-AP} (kênh 1, không mật khẩu) kết hợp \textbf{DNS Captive Portal} (cổng 53 chuyển hướng mọi tên miền về \texttt{192.168.4.1}) và HTTP Server cổng 80 lưu HTML/CSS/JS trong \texttt{PROGMEM}. Giao diện gồm 2 tab: (1) \textit{Màn hình chính} hiển thị $T, RH$, VPD, trạng thái TinyML, số liệu RS485/soil và nút điều khiển trực tiếp Master cùng từng Slave đã kết nạp; (2) \textit{Cài đặt \& Quản lý Node} cho phép duyệt kết nạp Slave mới, xóa Slave khỏi Flash NVS và theo dõi trạng thái sống/chết theo Heartbeat (Hình~\ref{fig:ap_web}).
 
 \begin{figure}[H]
 \centering
-\demoimagebox{picture/demo_ap_webserver.png}{Giao diện Webserver cục bộ ESP32 AP (T07)}{Chụp màn hình điện thoại/laptop kết nối Wi-Fi SmartGreenhouse-AP truy cập http://192.168.4.1 hiển thị 2 Tab Màn hình chính và Quản lý Node ESP-NOW}
-\caption{Giao diện Webserver cục bộ phát trực tiếp từ Master Node YoloUNO (\texttt{192.168.4.1}, \texttt{T07})}
+\demoimagebox{picture/demo_ap_webserver.png}{Giao diện webserver cục bộ ESP32 AP (T07)}{Chụp màn hình điện thoại/laptop kết nối Wi-Fi SmartGreenhouse-AP truy cập http://192.168.4.1 hiển thị 2 tab Màn hình chính và Quản lý Node ESP-NOW}
+\caption{Giao diện webserver cục bộ phát trực tiếp từ Master Node YoloUNO (\texttt{192.168.4.1}, \texttt{T07})}
 \label{fig:ap_web}
 \end{figure}
 
 \subsection{Truyền thông giữa các thiết bị (\texttt{T06})}
 
-Giao tiếp ESP-NOW giữa Master và các Slave tuân thủ nghiêm ngặt hợp đồng nhị phân dùng chung tại \texttt{firmware/shared/include/espnow\_protocol.h}, với kiểm tra tĩnh tại thời điểm biên dịch (\texttt{static\_assert}) đảm bảo kích thước cả hai phiên bản gói tin V1 (\texttt{struct\_greenhouse\_msg}) và V2 TLV (\texttt{struct\_greenhouse\_tlv\_msg}) không vượt quá giới hạn $250\,\text{byte}$ của chuẩn ESP-NOW \cite{espressif_espnow}:
+Giao tiếp ESP-NOW giữa Master và các Slave tuân thủ nghiêm ngặt hợp đồng nhị phân dùng chung tại \texttt{firmware/shared/include/espnow\_protocol.h}, với kiểm tra tĩnh tại thời điểm biên dịch (\texttt{static\_assert}) đảm bảo kích thước cả hai phiên bản gói tin V1 (\texttt{struct\_greenhouse\_msg}) và V2 TLV (\texttt{struct\_greenhouse\_tlv\_msg}) không vượt quá giới hạn $250\,\text{B}$ của chuẩn ESP-NOW \cite{espressif_espnow}:
 
 \begin{lstlisting}[language=C++, caption={Trích đoạn hợp đồng gói tin ESP-NOW dùng chung trong espnow\_protocol.h (T06)}]
 enum MessageType : uint8_t {
@@ -208,37 +208,29 @@ typedef struct struct_greenhouse_msg {
 static_assert(sizeof(struct_greenhouse_msg) <= 250, "Exceeds ESP-NOW 250B limit");
 \end{lstlisting}
 
-\noindent\textbf{Quy trình ghép đôi bảo mật \& Giám sát sống/chết:} Khi Slave mới cấp nguồn, thiết bị phát quảng bá \texttt{MSG\_PAIR\_REQ} mỗi $1{,}5\,\text{s}$. Master bắt gói tin và hiển thị trong danh sách chờ duyệt trên Web AP; khi kỹ sư nhấn chấp thuận, Master sinh khóa phiên 16-byte \texttt{LMK} (kết hợp khóa mạng \texttt{PMK}), lưu cấu hình vào Flash NVS (\texttt{master\_cfg}) và gửi \texttt{MSG\_PAIR\_ACK} về Slave để Slave lưu vào NVS (\texttt{slave\_cfg}). Sau ghép đôi, Slave gửi \texttt{MSG\_HEARTBEAT} mỗi $3\,\text{s}$; nếu quá $30\,\text{s}$ không nhận nhịp tim, Master đánh dấu Slave ngoại tuyến và khóa điều khiển an toàn.
+\noindent\textbf{Quy trình ghép đôi bảo mật \& giám sát sống/chết:} Khi Slave mới cấp nguồn, thiết bị phát quảng bá \texttt{MSG\_PAIR\_REQ} mỗi $1.5\,\text{s}$. Master bắt gói tin và hiển thị trong danh sách chờ duyệt trên Web AP; khi kỹ sư nhấn chấp thuận, Master sinh khóa phiên 16-byte \texttt{LMK} (kết hợp khóa mạng \texttt{PMK}), lưu cấu hình vào Flash NVS (\texttt{master\_cfg}) và gửi \texttt{MSG\_PAIR\_ACK} về Slave để Slave lưu vào NVS (\texttt{slave\_cfg}). Sau ghép đôi, Slave gửi \texttt{MSG\_HEARTBEAT} mỗi $3\,\text{s}$; nếu quá $30\,\text{s}$ không nhận nhịp tim, Master đánh dấu Slave ngoại tuyến và khóa điều khiển an toàn.
 
 \subsection{IoT Gateway (\texttt{T08, T09, T10, T15})}
 
 PC IoT Gateway (\texttt{gateway/gateway\_service.py}) sử dụng Python 3.10+, thư viện \texttt{pyserial}, \texttt{paho-mqtt} v2 và \texttt{sqlite3} (WAL mode), vận hành đồng thời 4 luồng:
 \begin{enumerate}
-    \item \texttt{serial\_reader\_loop}: Mở cổng COM với thiết lập \texttt{dtr=False, rts=False} trước \texttt{ser.open()} để tránh reset cứng mạch ESP32-S3, bảo vệ toàn bộ thao tác I/O bằng \texttt{serial\_lock}, tách từng dòng JSON qua \texttt{\_process\_serial\_line()} giúp không bao giờ rớt kết nối nếu có dòng log nhiễu.
-    \item \texttt{command\_dispatch\_loop} (chu kỳ $50\,\text{ms}$): Lấy ngay lệnh từ bảng \texttt{command\_queue} của Local Dashboard gửi xuống Serial, đồng thời phát hiện thay đổi \texttt{control\_mode} để đẩy đồng bộ lên CoreIOT trong vòng $50\,\text{ms}$.
+    \item \texttt{serial\_reader\_loop}: Mở cổng COM với thiết lập \texttt{dtr=False, rts=False} trước \texttt{ser.open()} để tránh reset cứng mạch ESP32-S3, bảo vệ toàn bộ thao tác I/O bằng \texttt{serial\_lock}, tách từng dòng JSON qua \texttt{\_process\_serial\_line()} giúp không bao giờ mất kết nối nếu có dòng log nhiễu.
+    \item \texttt{command\_dispatch\_loop} (chu kỳ $50\,\text{ms}$): Lấy ngay lệnh từ bảng \texttt{command\_queue} của local dashboard gửi xuống Serial, đồng thời phát hiện thay đổi \texttt{control\_mode} để truyền đồng bộ lên CoreIOT trong vòng $50\,\text{ms}$.
     \item Luồng mạng \texttt{paho-mqtt} (\texttt{client.loop\_start()}): Đăng ký tự động trong \texttt{on\_connect()} cho cả RPC (\texttt{v1/gateway/rpc} hoặc \texttt{v1/devices/me/rpc/request/+}) lẫn Shared Attributes (\texttt{v1/gateway/attributes} hoặc \texttt{v1/devices/me/attributes}). Khi mất kết nối MQTT (\texttt{on\_disconnect}), kích hoạt lưu đệm vào bảng \texttt{telemetry\_buffer} và tự động \texttt{flush\_offline\_buffer()} khi có mạng lại (\texttt{T15}).
-    \item Vòng lặp chính \texttt{run\_gateway()} (chu kỳ $2\,\text{s}$): Tổng hợp đa vùng (\texttt{resolve\_zone\_sensors}), chạy Gateway AI (\texttt{T09}), thực thi Cơ chế Đơn chủ quyền điều khiển, ghi lịch sử/sự kiện vào SQLite và gửi telemetry kèm \texttt{control\_mode}, \texttt{control\_authority} lên CoreIOT.
+    \item Vòng lặp chính \texttt{run\_gateway()} (chu kỳ $2\,\text{s}$): Tổng hợp đa vùng (\texttt{resolve\_zone\_sensors}), chạy Gateway AI (\texttt{T09}), thực thi cơ chế đơn chủ quyền điều khiển, ghi lịch sử/sự kiện vào SQLite và gửi telemetry kèm \texttt{control\_mode}, \texttt{control\_authority} lên CoreIOT.
 \end{enumerate}
 
-\begin{lstlisting}[language=Python, caption={Hiện thực Bộ phân xử Đơn chủ quyền điều khiển trong gateway/gateway\_service.py}]
-def compute_control_authority(now_s=None) -> str:
-    """Single Control Authority arbiter: MANUAL | AUTO_CLOUD | AUTO_EDGE_FALLBACK."""
-    if get_control_mode() != "AUTO":
-        return "MANUAL"
-    if is_connected:
-        return "AUTO_CLOUD"
-    now_val = time.time() if now_s is None else float(now_s)
-    if (mqtt_disconnected_since is not None
-            and (now_val - float(mqtt_disconnected_since)) >= OFFLINE_FALLBACK_GRACE_SEC):
-        return "AUTO_EDGE_FALLBACK"
-    return "AUTO_CLOUD"  # Hysteresis window (< 15s offline)
+\begin{lstlisting}[language=Python, caption={Hiện thực hàm phân quyền điều khiển trong gateway/gateway\_service.py}]
+def compute_control_authority() -> str:
+    """Cloud-centric Single Control Authority: MANUAL | AUTO_CLOUD (100% CoreIOT RuleChain)."""
+    return "AUTO_CLOUD" if get_control_mode() == "AUTO" else "MANUAL"
 \end{lstlisting}
 
-Giao diện giám sát--điều khiển cục bộ (\texttt{T10}, \texttt{N06}) chạy bằng FastAPI (\texttt{gateway/\allowbreak web\_app.py}) tại \texttt{http://localhost:8080}, chia sẻ trực tiếp cơ sở dữ liệu SQLite WAL với \texttt{gateway\_\allowbreak service.py}. Giao diện hiển thị rõ huy hiệu chủ quyền điều khiển hiện hành (\textit{Thủ công} / \textit{CoreIOT RuleChain} / \textit{Dự phòng Biên Offline}) ngay trên thanh trạng thái và hỗ trợ chuyển đổi đa vùng (Hình~\ref{fig:local_dash}).
+Giao diện giám sát--điều khiển cục bộ (\texttt{T10}, \texttt{N06}) chạy bằng FastAPI (\texttt{gateway/\allowbreak web\_app.py}) tại \texttt{http://localhost:8080}, chia sẻ trực tiếp cơ sở dữ liệu SQLite WAL với \texttt{gateway\_\allowbreak service.py}. Giao diện hiển thị rõ huy hiệu chủ quyền điều khiển hiện hành (\textit{Thủ công} / \textit{CoreIOT RuleChain}) ngay trên thanh trạng thái và hỗ trợ chuyển đổi đa vùng (Hình~\ref{fig:local_dash}).
 
 \begin{figure}[H]
 \centering
-\demoimagebox{picture/demo_local_dashboard.png}{Giao diện FastAPI Local Dashboard GREENHOUSE OS (T10, N06)}{Chụp màn hình trình duyệt http://localhost:8080 hiển thị KPI Nhiệt độ/Độ ẩm/VPD, huy hiệu Chủ quyền điều khiển, thẻ điều khiển Master \& Slave và bảng Nhật ký lệnh}
+\demoimagebox{picture/demo_local_dashboard.png}{Giao diện FastAPI local dashboard GREENHOUSE OS (T10, N06)}{Chụp màn hình trình duyệt http://localhost:8080 hiển thị KPI nhiệt độ/độ ẩm/VPD, huy hiệu chủ quyền điều khiển, thẻ điều khiển Master \& Slave và bảng nhật ký lệnh}
 \caption{Giao diện giám sát và điều khiển cục bộ GREENHOUSE OS trên PC IoT Gateway (\texttt{T10}, \texttt{N06})}
 \label{fig:local_dash}
 \end{figure}
@@ -247,22 +239,22 @@ Giao diện giám sát--điều khiển cục bộ (\texttt{T10}, \texttt{N06}) 
 
 \subsubsection{Thu thập và chuẩn bị dữ liệu (\texttt{T05})}
 
-Tệp \texttt{ai\_training/\allowbreak dataset\_\allowbreak generator.py} xây dựng bộ dữ liệu \texttt{greenhouse\_\allowbreak sensor\_\allowbreak data.csv} gồm \textbf{3.000 mẫu} phản ánh động học nhiệt--ẩm nhà kính nhiệt đới với \textbf{4 đặc trưng đầu vào}: nhiệt độ $T$ ($^\circ\text{C}$), độ ẩm tương đối $H$ ($\%RH$), biến thiên nhiệt độ $\Delta T$ và biến thiên độ ẩm $\Delta H$ trên cửa sổ $10\,\text{s}$. Dữ liệu được gán nhãn vào 3 lớp cân bằng theo chuẩn CEA/FAO \cite{fao2013, shamshiri2018}:
+Tệp \texttt{ai\_training/\allowbreak dataset\_\allowbreak generator.py} xây dựng bộ dữ liệu \texttt{greenhouse\_\allowbreak sensor\_\allowbreak data.csv} gồm \textbf{3,000 mẫu} phản ánh động học nhiệt--ẩm nhà kính nhiệt đới có hiệu chuẩn nhiễu cảm biến DHT20 thực tế với \textbf{4 đặc trưng đầu vào}: nhiệt độ $T$ ($^\circ\text{C}$), độ ẩm tương đối $H$ ($\%RH$), biến thiên nhiệt độ $\Delta T$ và biến thiên độ ẩm $\Delta H$ trên cửa sổ $10\,\text{s}$. Dữ liệu được gán nhãn vào 3 lớp cân bằng (1,000 mẫu/lớp) theo chuẩn CEA/FAO \cite{fao2013, shamshiri2018}:
 \begin{itemize}
-    \item \textbf{Lớp \texttt{0 -- OPTIMAL}:} $20 \le T \le 32^\circ\text{C}$, $45 \le H \le 85\%$, $0{,}45 \le \text{VPD} \le 1{,}80\,\text{kPa}$, biến thiên ổn định.
-    \item \textbf{Lớp \texttt{1 -- HEAT\_STRESS\_DRY}:} $T > 33^\circ\text{C}$, hoặc khô hạn ($H < 42\%$ / $\text{VPD} > 1{,}80\,\text{kPa}$), hoặc sốc tăng nhiệt nhanh ($\Delta T > 1{,}1^\circ\text{C}$, $\Delta H < -1{,}2\%$).
-    \item \textbf{Lớp \texttt{2 -- DISEASE\_MOLD\_RISK}:} $H > 88\%$ hoặc $\text{VPD} < 0{,}45\,\text{kPa}$ gây nguy cơ đọng sương và nấm mốc.
+    \item \textbf{Lớp \texttt{0 -- OPTIMAL}:} $19.5 \le T \le 32.5\,^\circ\text{C}$, $44.5 \le H \le 86.0\%$, $0.45 \le \text{VPD} \le 1.80\,\text{kPa}$, biến thiên ổn định.
+    \item \textbf{Lớp \texttt{1 -- HEAT\_STRESS\_DRY}:} $T > 32.5\,^\circ\text{C}$, hoặc khô hạn ($H < 44.5\%$ / $\text{VPD} > 1.80\,\text{kPa}$), hoặc sốc tăng nhiệt nhanh ($\Delta T > 1.0\,^\circ\text{C}$, $\Delta H < -1.1\%$).
+    \item \textbf{Lớp \texttt{2 -- DISEASE\_MOLD\_RISK}:} $H > 88\%$ hoặc $\text{VPD} < 0.45\,\text{kPa}$ gây nguy cơ đọng sương và nấm mốc.
 \end{itemize}
 
-Tập dữ liệu được chia phân tầng (\texttt{stratify=y}, \texttt{random\_state=42}) theo tỉ lệ \textbf{80\% huấn luyện (2.400 mẫu) / 20\% kiểm thử độc lập (600 mẫu)}. Để triệt tiêu sai khác biên độ giữa các đặc trưng, tập huấn luyện được chuẩn hóa Z-score bằng \texttt{StandardScaler}: $z_i = (x_i - \mu_i) / \sigma_i$, với các tham số nhúng trực tiếp vào \texttt{model.h}:
+Tập dữ liệu được chia phân tầng chặt chẽ không rò rỉ dữ liệu (\texttt{stratify=y}, \texttt{random\_\allowbreak state=42}): tách trước \textbf{20\% tập kiểm thử độc lập (600 mẫu, mỗi lớp 200 mẫu)}, phần còn lại tiếp tục tách thành \textbf{2,040 mẫu huấn luyện (68\%)} và \textbf{360 mẫu kiểm định validation (12\%)}. Bộ chuẩn hóa Z-score \texttt{StandardScaler} ($z_i = (x_i - \mu_i) / \sigma_i$) chỉ được \texttt{fit} duy nhất trên tập huấn luyện 2,040 mẫu, với các tham số nhúng trực tiếp vào \texttt{model.h}:
 \[
-\mu = [26{,}3626;\; 68{,}2645;\; 0{,}1216;\; -0{,}0778], \qquad
-\sigma = [7{,}3760;\; 23{,}3049;\; 1{,}0470;\; 1{,}5730].
+\mu = [26.6729;\; 67.9600;\; 0.1108;\; -0.0713], \qquad
+\sigma = [7.4229;\; 23.0105;\; 1.0015;\; 1.6457].
 \]
 
 \subsubsection{Huấn luyện và đánh giá mô hình (\texttt{T05})}
 
-Tệp \texttt{ai\_training/train\_tinyml.py} xây dựng mạng nơ-ron đa tầng (MLP) tối ưu cho vi điều khiển gồm \textbf{243 tham số học được} (Hình~\ref{fig:mlp_arch}): lớp đầu vào 4 nơ-ron $\rightarrow$ \texttt{Dense(16, ReLU)} ($4 \times 16 + 16 = 80$ tham số) $\rightarrow$ \texttt{Dense(8, ReLU)} ($16 \times 8 + 8 = 136$ tham số) $\rightarrow$ \texttt{Dense(3, Softmax)} ($8 \times 3 + 3 = 27$ tham số). Mô hình được huấn luyện với bộ tối ưu \texttt{Adam} ($\text{lr}=0{,}005$), hàm mất mát \texttt{Sparse Categorical Crossentropy}, 60 epochs, batch size 32, đạt \texttt{test\_loss = 0.00093} trên tập kiểm thử 600 mẫu. Sau huấn luyện, \texttt{TFLiteConverter} tối ưu hóa và xuất tệp nhị phân \texttt{greenhouse\_model.tflite} có kích thước chỉ \textbf{3.228 byte}, đồng thời sinh trực tiếp mảng hằng C \texttt{alignas(16) const unsigned char g\_model\_data[]} kèm hằng số \texttt{FEATURE\_MEANS} và \texttt{FEATURE\_STDS} vào \texttt{firmware/master\_node/include/model.h}.
+Tệp \texttt{ai\_training/train\_tinyml.py} xây dựng mạng nơ-ron đa tầng (MLP) tối ưu cho vi điều khiển gồm \textbf{243 tham số học được} (Hình~\ref{fig:mlp_arch}): lớp đầu vào 4 nơ-ron $\rightarrow$ \texttt{Dense(16, ReLU)} ($4 \times 16 + 16 = 80$ tham số) $\rightarrow$ \texttt{Dense(8, ReLU)} ($16 \times 8 + 8 = 136$ tham số) $\rightarrow$ \texttt{Dense(3, Softmax)} ($8 \times 3 + 3 = 27$ tham số). Mô hình được huấn luyện với bộ tối ưu \texttt{Adam} ($\text{lr}=0.005$), hàm mất mát \texttt{Sparse Categorical Crossentropy}, 60 epochs, batch size 32, đạt \texttt{test\_loss = 0.0230} và \texttt{test\_accuracy = 98.83\%} trên tập kiểm thử độc lập 600 mẫu. Sau huấn luyện, \texttt{TFLiteConverter} tối ưu hóa và xuất tệp nhị phân \texttt{greenhouse\_model.tflite} có kích thước chỉ \textbf{3,164 B}, đồng thời sinh trực tiếp mảng hằng C \texttt{alignas(16) const unsigned char g\_model\_data[]} kèm hằng số \texttt{FEATURE\_MEANS} và \texttt{FEATURE\_STDS} vào \texttt{firmware/master\_node/include/model.h}.
 
 \begin{figure}[H]
 \centering
@@ -270,20 +262,20 @@ Tệp \texttt{ai\_training/train\_tinyml.py} xây dựng mạng nơ-ron đa tầ
 \begin{tikzpicture}[
     font=\footnotesize,
     >=Stealth,
-    layer/.style={draw=bkblue, thick, rounded corners=4pt, fill=blue!5, align=center, minimum height=2.1cm, text width=2.75cm},
+    layer/.style={draw=bkblue, thick, rounded corners=4pt, fill=blue!5, align=center, minimum height=2.1cm, text width=2.8cm},
     arr/.style={->, very thick, draw=bkaccent}
 ]
-    \node[layer, fill=light-gray] (in) {\textbf{Input Layer}\\4 đặc trưng\\Z-score\\$[T, H, \Delta T, \Delta H]$};
-    \node[layer, right=0.85cm of in] (h1) {\textbf{Hidden 1}\\\texttt{Dense(16)}\\ReLU\\(80 tham số)};
-    \node[layer, right=0.85cm of h1] (h2) {\textbf{Hidden 2}\\\texttt{Dense(8)}\\ReLU\\(136 tham số)};
-    \node[layer, right=0.85cm of h2, fill=green!7, draw=bkgreen] (out) {\textbf{Output Layer}\\\texttt{Dense(3)}\\Softmax\\(27 tham số)};
+    \node[layer, fill=light-gray] (in) {\textbf{Lớp đầu vào}\\4 đặc trưng\\Z-score\\$[T, H, \Delta T, \Delta H]$};
+    \node[layer, right=0.85cm of in] (h1) {\textbf{Lớp ẩn 1}\\\texttt{Dense(16)}\\ReLU\\(80 tham số)};
+    \node[layer, right=0.85cm of h1] (h2) {\textbf{Lớp ẩn 2}\\\texttt{Dense(8)}\\ReLU\\(136 tham số)};
+    \node[layer, right=0.85cm of h2, fill=green!7, draw=bkgreen] (out) {\textbf{Lớp đầu ra}\\\texttt{Dense(3)}\\Softmax\\(27 tham số)};
 
     \draw[arr] (in.east) -- (h1.west);
     \draw[arr] (h1.east) -- (h2.west);
     \draw[arr] (h2.east) -- (out.west);
 
     \node[below=0.3cm of out, font=\scriptsize, align=center] {\texttt{0: OPTIMAL}\\ \texttt{1: HEAT\_STRESS\_DRY}\\ \texttt{2: DISEASE\_MOLD\_RISK}};
-    \node[below=0.3cm of h1, xshift=1.8cm, font=\scriptsize, color=bkblue] {\textbf{Tổng: 243 tham số $\rightarrow$ FlatBuffer 3.228 B $\rightarrow$ SRAM Arena 10 KB}};
+    \node[below=0.3cm of h1, xshift=1.8cm, font=\scriptsize, color=bkblue] {\textbf{Tổng: 243 tham số $\rightarrow$ FlatBuffer $3,164\,\text{B}$ $\rightarrow$ SRAM Arena $10\,\text{KB}$}};
 \end{tikzpicture}
 \end{adjustbox}
 \caption{Kiến trúc mạng TinyML MLP ($4 \rightarrow 16 \rightarrow 8 \rightarrow 3$) triển khai trên ESP32-S3 (\texttt{T04, T05})}
@@ -292,33 +284,33 @@ Tệp \texttt{ai\_training/train\_tinyml.py} xây dựng mạng nơ-ron đa tầ
 
 \subsubsection{Triển khai mô hình tại biên (\texttt{T04}) và AI dự báo trên Gateway (\texttt{T09})}
 
-\noindent\textbf{Suy luận TinyML trên ESP32-S3 (\texttt{T04}):} Tác vụ \texttt{tinyml\_task} (\texttt{firmware/\allowbreak master\_node/\allowbreak src/\allowbreak tinyml\_task.cpp}) thực hiện đúng quy trình TFLite Micro chuẩn \cite{warden2019, co3037_slides}: ánh xạ mảng Flash bằng \texttt{tflite::GetModel(\allowbreak g\_model\_data)}, kiểm tra phiên bản schema, cấp phát tĩnh vùng nhớ \texttt{alignas(16) uint8\_t tensor\_arena[\allowbreak 10 * 1024]} trong phân vùng \texttt{.bss} (không dùng \texttt{malloc}, tránh phân mảnh heap) và chạy \texttt{AllocateTensors()}. Định kỳ mỗi $5\,\text{s}$, tác vụ lấy ảnh chụp $T, H, \Delta T, \Delta H$ qua \texttt{glob\_data\_mutex}, chuẩn hóa Z-score ngay trên MCU, gọi \texttt{interpreter->Invoke()} có đo thời gian thực thi bằng \texttt{micros()}, lấy \texttt{argmax()} ghi nhãn trạng thái kèm độ tin cậy để hiển thị LCD, đổi màu NeoPixel và truyền lên PC Gateway.
+\noindent\textbf{Suy luận TinyML trên ESP32-S3 (\texttt{T04}):} Tác vụ \texttt{tinyml\_task} (\texttt{firmware/\allowbreak master\_node/\allowbreak src/\allowbreak tinyml\_task.cpp}) thực hiện đúng quy trình TFLite Micro chuẩn \cite{warden2019, co3037_slides}: ánh xạ mảng Flash bằng \texttt{tflite::GetModel(\allowbreak g\_model\_data)}, kiểm tra phiên bản schema, cấp phát tĩnh vùng nhớ \texttt{alignas(16) uint8\_t tensor\_arena[\allowbreak 10 * 1024]} trong phân vùng \texttt{.bss} (không dùng \texttt{malloc}, tránh phân mảnh heap) và chạy \texttt{AllocateTensors()}. Định kỳ mỗi $5\,\text{s}$, tác vụ lấy ảnh chụp $T, H, \Delta T, \Delta H$ qua \texttt{glob\_data\_mutex}, chuẩn hóa Z-score ngay trên MCU, gọi \texttt{interpreter->Invoke()} có đo thời gian thực thi bằng \texttt{micros()}, lấy \texttt{argmax()} ghi nhãn trạng thái kèm độ tin cậy để hiển thị LCD và truyền lên PC Gateway.
 
-\noindent\textbf{AI dự báo xu hướng trên PC Gateway (\texttt{T09}):} Mô-đun \texttt{gateway/gateway\_ai.py} (\texttt{GreenhouseGatewayAI}) duy trì cửa sổ trượt \texttt{deque(maxlen=60)} lưu chuỗi thời gian $(t_i, T_i, H_i)$ cho từng Zone độc lập. Khi đủ $\ge 10$ mẫu, mô-đun khớp mô hình hồi quy tuyến tính bậc nhất bằng \texttt{numpy.polyfit()} để tính tốc độ biến thiên $r_T$ ($^\circ\text{C/phút}$) và $r_H$ ($\%/\text{phút}$), sau đó ngoại suy giá trị dự báo sau $60$ phút (giới hạn vật lý $T_{+60\text{p}} \in [10, 50]^\circ\text{C}$, $H_{+60\text{p}} \in [15, 100]\%$), tính $\text{VPD}_{+60\text{p}}$ và bật hai cờ phát hiện bất thường gửi thẳng lên CoreIOT:
+\noindent\textbf{AI dự báo xu hướng trên PC Gateway (\texttt{T09}):} Mô-đun \texttt{gateway/gateway\_ai.py} (\texttt{GreenhouseGatewayAI}) duy trì cửa sổ trượt \texttt{deque(maxlen=60)} lưu chuỗi thời gian $(t_i, T_i, H_i)$ cho từng Zone độc lập. Khi đủ $\ge 10$ mẫu, mô-đun khớp mô hình hồi quy tuyến tính bậc nhất bằng \texttt{numpy.polyfit()} để tính tốc độ biến thiên $r_T$ ($^\circ\text{C/phút}$) và $r_H$ ($\%/\text{phút}$), sau đó ngoại suy giá trị dự báo sau $60$ phút (giới hạn vật lý $T_{+60\text{p}} \in [10,\; 50]\,^\circ\text{C}$, $H_{+60\text{p}} \in [15,\; 100]\%$), tính $\text{VPD}_{+60\text{p}}$ và bật hai cờ phát hiện bất thường gửi thẳng lên CoreIOT:
 \begin{itemize}
-    \item \texttt{thermal\_shock\_risk}: Kích hoạt khi $|r_T| > 1{,}0^\circ\text{C/phút}$.
-    \item \texttt{dew\_risk}: Kích hoạt khi ($H > 88\%$ và $r_T < -0{,}1^\circ\text{C/phút}$) hoặc $H > 92\%$.
+    \item \texttt{thermal\_shock\_risk}: Kích hoạt khi $|r_T| > 1.0\,^\circ\text{C/phút}$.
+    \item \texttt{dew\_risk}: Kích hoạt khi ($H > 88\%$ và $r_T < -0.1\,^\circ\text{C/phút}$) hoặc $H > 92\%$.
 \end{itemize}
 
 \subsection{Nền tảng CoreIOT (\texttt{T11, T12, T13, T14})}
 
-\subsubsection{Device Profile, Template và Dashboard (\texttt{T11})}
+\subsubsection{Device profile, template và dashboard (\texttt{T11})}
 
-Trên máy chủ \texttt{app.coreiot.io}, nhóm tạo Device Profile \texttt{Greenhouse\_Profile} gắn với \texttt{Smart Greenhouse RuleChain} và thiết kế Dashboard công khai \texttt{Smart Greenhouse Monitor \& Control} gồm các widget: đồng hồ đo thời gian thực ($T, H$, VPD, độ ẩm đất), biểu đồ chuỗi thời gian lịch sử + đường dự báo 60 phút, thẻ trạng thái TinyML / Chủ quyền điều khiển, bảng cảnh báo Alarm và các công tắc RPC hai chiều (\texttt{setStateFAN}, \texttt{setStatePUMP}, \texttt{setStateLED}, \texttt{setAutoMode}). Hình~\ref{fig:coreiot_dash} minh họa giao diện Dashboard CoreIOT.
+Trên máy chủ \texttt{app.coreiot.io}, nhóm tạo Device Profile \texttt{Greenhouse\_Profile} gắn với \texttt{Smart Greenhouse RuleChain} và thiết kế dashboard công khai \texttt{Smart Greenhouse Monitor \& Control} gồm các widget: đồng hồ đo thời gian thực ($T, H$, VPD, độ ẩm đất), biểu đồ chuỗi thời gian lịch sử + đường dự báo 60 phút, thẻ trạng thái TinyML / chủ quyền điều khiển, bảng cảnh báo Alarm và các công tắc RPC hai chiều (\texttt{setStateFAN}, \texttt{setStatePUMP}, \texttt{setStateLED}, \texttt{setAutoMode}). Hình~\ref{fig:coreiot_dash} minh họa giao diện dashboard thực tế trên CoreIOT.
 
 \begin{figure}[H]
 \centering
-\demoimagebox{picture/demo_coreiot_dashboard.png}{Dashboard giám sát và điều khiển trên CoreIOT (T11)}{Chụp màn hình Dashboard Smart Greenhouse Monitor \& Control trên app.coreiot.io hiển thị Gauges, biểu đồ TimeSeries, trạng thái TinyML và nút Switch RPC}
-\caption{Dashboard giám sát và điều khiển từ xa trên nền tảng CoreIOT (\texttt{T11})}
+\demoimagebox{picture/demo_coreiot_dashboard.jpg}{Dashboard giám sát và điều khiển trên CoreIOT (T11)}{Dashboard Smart Greenhouse Monitor \& Control trên app.coreiot.io}
+\caption{Dashboard giám sát và điều khiển từ xa thực tế trên nền tảng CoreIOT (\texttt{T11})}
 \label{fig:coreiot_dash}
 \end{figure}
 
 \subsubsection{RuleChain (\texttt{T12}) và cảnh báo Notification (\texttt{T13})}
 
-RuleChain \texttt{Smart Greenhouse RuleChain} triển khai luồng xử lý song song theo chuẩn CoreIOT \cite{co3037_slides} (Hình~\ref{fig:coreiot_rulechain}): mọi bản tin \texttt{POST\_TELEMETRY\_REQUEST} sau khi lưu vào cơ sở dữ liệu (\texttt{Save TimeSeries}) được rẽ thành hai nhánh độc lập:
+RuleChain \texttt{Smart Greenhouse RuleChain} triển khai luồng xử lý song song theo chuẩn CoreIOT \cite{co3037_slides} (Hình~\ref{fig:coreiot_rulechain} và Hình~\ref{fig:coreiot_notif}): mọi bản tin từ \texttt{Input} đi qua \texttt{Message Type Switch} để định tuyến theo loại thông điệp (\texttt{Post attributes} $\rightarrow$ \texttt{Save Client Attributes}; \texttt{RPC Request to Device} $\rightarrow$ \texttt{Send RPC to Device}; \texttt{Post telemetry} $\rightarrow$ \texttt{Save Timeseries} và node lọc \texttt{Check Climate Risk}):
 \begin{enumerate}
-    \item \textbf{Nhánh Cảnh báo an toàn (\texttt{T13} -- luôn hoạt động ở cả \texttt{AUTO} và \texttt{MANUAL}):} Node \texttt{Script Filter} kiểm tra điều kiện vượt ngưỡng ($T > 33^\circ\text{C}$ hoặc $H > 88\%$ hoặc \texttt{tinyml\_state != 0}) $\rightarrow$ nhánh \texttt{True} gọi \texttt{Create Alarm} mức \texttt{CRITICAL} kích hoạt gửi thông báo qua Notification Center và Bot Telegram; nhánh \texttt{False} gọi \texttt{Clear Alarm} khi môi trường trở lại an toàn.
-    \item \textbf{Nhánh Tự động hóa chấp hành (\texttt{T12} -- tuân thủ Đơn chủ quyền \texttt{AUTO\_CLOUD}):} Node \texttt{Script Filter} kiểm tra bắt buộc \texttt{msg.control\_mode === "AUTO"} kết hợp điều kiện nhiệt/TinyML, sau đó node \texttt{Transform Script} biến đổi bản tin sang \texttt{RPC\_CALL\_FROM\_SERVER\_TO\_DEVICE} để node \texttt{RPC Call Request} phát lệnh \texttt{setStateFAN} / \texttt{setStatePUMP} xuống PC Gateway.
+    \item \textbf{Nhánh rủi ro và cảnh báo (\texttt{True} từ \texttt{Check Climate Risk} -- hoạt động mọi chế độ):} Kích hoạt \texttt{Create Climate Alarm} (\texttt{T13}, mức \texttt{CRITICAL}) để gửi cảnh báo qua Notification Center và Bot Telegram; đồng thời chuyển tiếp sang node lọc \texttt{Need Auto Control?} kiểm tra điều kiện \texttt{msg.control\_mode === "AUTO"}. Nếu hợp lệ (\texttt{AUTO\_CLOUD}), node \texttt{Build Smart RPC} đóng gói lệnh \texttt{setStateFAN} hoặc \texttt{setStatePUMP} gửi tới \texttt{Send RPC to Device} (\texttt{T12}).
+    \item \textbf{Nhánh phục hồi an toàn có trễ (\texttt{False} từ \texttt{Check Climate Risk} $\rightarrow$ \texttt{Safe Recovery Hysteresis}):} Khi vi khí hậu ổn định trở lại vùng an toàn có hysteresis ($T \le 31.0\,^\circ\text{C}$, $48\% \le H \le 84\%$, $0.50 \le \text{VPD} \le 1.65\,\text{kPa}$, \texttt{tinyml\_state == 0}), hệ thống thực hiện \texttt{Clear Climate Alarm} ở cả hai chế độ; đồng thời kiểm tra hai bộ lọc \texttt{Need Auto OFF Fan?} và \texttt{Need Auto OFF Pump?} (đều có điều kiện \texttt{msg.control\_mode === "AUTO"}) để gọi \texttt{Build RPC OFF Fan} / \texttt{Build RPC OFF Pump} gửi lệnh tắt thiết bị qua \texttt{Send RPC to Device}.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -327,49 +319,71 @@ RuleChain \texttt{Smart Greenhouse RuleChain} triển khai luồng xử lý song
 \begin{tikzpicture}[
     font=\scriptsize,
     >=Stealth,
-    rnode/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=0.95cm, text width=2.45cm},
-    flt/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!8, align=center, minimum height=0.95cm, text width=3.25cm},
-    act/.style={draw=bkgreen, thick, rounded corners=3pt, fill=green!7, align=center, minimum height=0.95cm, text width=2.55cm},
-    alrm/.style={draw=bkred, thick, rounded corners=3pt, fill=red!6, align=center, minimum height=0.95cm, text width=2.55cm},
+    rnode/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=0.88cm, text width=2.95cm},
+    flt/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!8, align=center, minimum height=0.92cm, text width=3.25cm},
+    act/.style={draw=bkgreen, thick, rounded corners=3pt, fill=green!7, align=center, minimum height=0.88cm, text width=2.55cm},
+    alrm/.style={draw=bkred, thick, rounded corners=3pt, fill=red!6, align=center, minimum height=0.88cm, text width=2.75cm},
     arr/.style={->, thick, draw=black!75}
 ]
-    \node[rnode] (in) {\textbf{Input / Switch}\\Post Telemetry};
-    \node[act, right=0.55cm of in] (ts) {\textbf{Save TimeSeries}\\Lưu lịch sử DB};
+    \node[act] (in) {\textbf{Input}\\Bản tin đến};
+    \node[flt, right=0.5cm of in, text width=2.55cm] (sw) {\textbf{Message Type Switch}\\Phân luồng thông điệp};
+    \node[alrm, right=0.85cm of sw, yshift=1.8cm] (ts) {\textbf{Save Timeseries /}\\Client Attributes};
+    \node[flt, right=0.85cm of sw] (chk) {\textbf{Check Climate Risk}\\$T>33$, $H>88/45$, VPD,\\TinyML, sốc/đọng sương};
 
-    \node[flt, right=0.75cm of ts, yshift=1.0cm] (f1) {\textbf{Filter: Auto Check}\\\texttt{control\_mode=="AUTO"}\\và ($T>33$ \textbar\textbar\;AI==1)};
-    \node[rnode, right=0.65cm of f1] (tr) {\textbf{Transform RPC}\\\texttt{setStateFAN=true}\\(\texttt{RPC\_TO\_DEVICE})};
-    \node[act, right=0.65cm of tr] (rpc) {\textbf{RPC Call Request}\\Gửi xuống PC GW\\(\texttt{v1/gateway/rpc})};
+    \node[alrm, right=0.85cm of chk, yshift=1.4cm] (cre) {\textbf{Create Climate Alarm}\\Notification / Telegram (\texttt{T13})};
+    \node[flt, right=0.85cm of chk, yshift=0.15cm] (needon) {\textbf{Need Auto Control?}\\{\tiny\texttt{control\_mode=="AUTO"}}\\\& tải đang tắt};
+    \node[rnode, right=0.65cm of needon] (bsmart) {\textbf{Build Smart RPC}\\{\tiny\texttt{setStateFAN/PUMP(true)}}};
 
-    \node[flt, right=0.75cm of ts, yshift=-1.0cm] (f2) {\textbf{Filter: Risk Alarm}\\$T>33$ \textbar\textbar\;$H>88$\\(Chạy mọi chế độ)};
-    \node[alrm, right=0.65cm of f2] (al) {\textbf{Create / Clear Alarm}\\Mức \texttt{CRITICAL}\\(Vòng đời Alarm)};
-    \node[alrm, right=0.65cm of al] (nt) {\textbf{Notification (T13)}\\CoreIOT Bell \&\\Telegram Bot};
+    \node[flt, right=0.85cm of chk, yshift=-1.45cm] (hyst) {\textbf{Safe Recovery Hysteresis}\\$T\le 31$, $48\le H\le 84$,\\$0.50\le\text{VPD}\le 1.65$};
+    \node[alrm, right=0.85cm of hyst, yshift=0.65cm] (clr) {\textbf{Clear Climate Alarm}\\Xóa cảnh báo};
+    \node[flt, right=0.85cm of hyst, yshift=-0.7cm] (needoff) {\textbf{Need Auto OFF Fan/Pump?}\\{\tiny\texttt{control\_mode=="AUTO"}}\\(\texttt{Build RPC OFF Fan/Pump})};
 
-    \draw[arr] (in.east) -- (ts.west);
-    \draw[arr] (ts.east) -- ++(0.3,0) |- (f1.west);
-    \draw[arr] (ts.east) -- ++(0.3,0) |- (f2.west);
-    \draw[arr] (f1.east) -- node[above, font=\tiny]{True} (tr.west);
-    \draw[arr] (tr.east) -- (rpc.west);
-    \draw[arr] (f2.east) -- node[above, font=\tiny]{True/False} (al.west);
-    \draw[arr] (al.east) -- (nt.west);
+    \node[alrm, right=0.7cm of needoff, yshift=1.0cm] (rpc) {\textbf{Send RPC to Device}\\Gửi xuống Gateway (\texttt{T12})};
+
+    \draw[arr] (in.east) -- (sw.west);
+    \draw[arr] (sw.east) |- node[above, pos=0.72, font=\tiny]{Post telemetry/attr} (ts.west);
+    \draw[arr] (sw.east) -- node[above, font=\tiny]{Telemetry} (chk.west);
+    \draw[arr] (sw.south) -- ++(0,-2.15) -| node[below, pos=0.25, font=\tiny]{RPC Request to Device} (rpc.south);
+
+    \draw[arr] (chk.east) |- node[above, pos=0.75, font=\tiny]{True} (cre.west);
+    \draw[arr] (chk.east) -- node[above, font=\tiny]{True} (needon.west);
+    \draw[arr] (needon.east) -- node[above, font=\tiny]{True} (bsmart.west);
+    \draw[arr] (bsmart.east) -| (rpc.north);
+
+    \draw[arr] (chk.east) |- node[below, pos=0.75, font=\tiny]{False} (hyst.west);
+    \draw[arr] (hyst.east) |- node[above, pos=0.75, font=\tiny]{True} (clr.west);
+    \draw[arr] (hyst.east) |- node[below, pos=0.75, font=\tiny]{True} (needoff.west);
+    \draw[arr] (needoff.east) -- (rpc.west);
 \end{tikzpicture}
 \end{adjustbox}
-\caption{Sơ đồ luồng xử lý song song trong Smart Greenhouse RuleChain trên CoreIOT (\texttt{T12, T13})}
+\caption{Sơ đồ luồng xử lý thực tế trong Smart Greenhouse RuleChain trên CoreIOT (\texttt{T12, T13})}
 \label{fig:coreiot_rulechain}
 \end{figure}
 
-\begin{lstlisting}[language=Java, caption={Đoạn mã Script Filter trong CoreIOT RuleChain tuân thủ Đơn chủ quyền}]
-// Filter node cho nhanh BAT quat tu dong (chi chay khi control_mode == "AUTO")
-return msg.control_mode === "AUTO" && (msg.temperature > 33.0 || msg.tinyml_state == 1);
+\begin{lstlisting}[language=Java, caption={Đoạn mã Script Filter trong CoreIOT RuleChain tuân thủ đơn chủ quyền}]
+// Filter node Need Auto Control? (chi chay khi control_mode === "AUTO")
+if (msg.control_mode !== "AUTO") return false;
+if (typeof msg.temperature !== 'number' || typeof msg.humidity !== 'number') return false;
+if (msg.temperature < 5.0 || msg.humidity < 5.0) return false;
 
-// Filter node cho nhanh TAT quat tu dong (co hysteresis 2 C tranh nhap nha)
-return msg.control_mode === "AUTO" && msg.temperature <= 31.0 && msg.tinyml_state == 0;
+var needFan = (
+    msg.temperature > 33.0 || msg.humidity > 88.0 || msg.tinyml_state === 2 ||
+    (typeof msg.vpd === 'number' && msg.vpd < 0.45) ||
+    msg.thermal_shock_risk === true || msg.dew_risk === true
+);
+var needPump = (
+    msg.humidity < 45.0 ||
+    (msg.temperature > 34.5 && msg.humidity < 60.0) ||
+    (typeof msg.vpd === 'number' && msg.vpd > 1.8 && msg.humidity < 60.0)
+);
+return (needFan && !msg.fan_state) || (needPump && !msg.pump_state);
 \end{lstlisting}
 
 \begin{figure}[H]
 \centering
 \begin{subfigure}[t]{0.48\textwidth}
     \centering
-    \demoimageboxsmall{picture/demo_coreiot_rulechain.png}{Sơ đồ RuleChain thực tế (T12)}{Chụp sơ đồ Smart Greenhouse RuleChain trên app.coreiot.io và cửa sổ Debug Mode của node Filter/RPC}
+    \demoimageboxsmall{picture/demo_coreiot_rulechain.jpg}{Sơ đồ RuleChain thực tế (T12)}{Sơ đồ Smart Greenhouse RuleChain trên app.coreiot.io}
     \caption{Cấu hình RuleChain thực tế trên CoreIOT (\texttt{T12})}
 \end{subfigure}
 \hfill
@@ -384,24 +398,24 @@ return msg.control_mode === "AUTO" && msg.temperature <= 31.0 && msg.tinyml_stat
 
 \subsubsection{Cập nhật firmware OTA (\texttt{T14})}
 
-Mô-đun \texttt{firmware/master\_node/src/ota\_service.cpp} tích hợp dịch vụ \textbf{ArduinoOTA} chạy trong tác vụ \texttt{ota\_task} trên Core 0 với tên mạng \texttt{SmartGreenhouse-YoloUNO} và mật khẩu xác thực. Quy trình cập nhật gồm 4 bước: (1) tăng hằng số \texttt{FIRMWARE\_VERSION} trong \texttt{ota\_service.h} (ví dụ từ \texttt{1.0.0} lên \texttt{1.0.1}); (2) biên dịch bản \texttt{.bin} qua PlatformIO; (3) đẩy firmware qua mạng Wi-Fi (\texttt{pio run -t upload --upload-port 192.168.4.1}); và (4) ESP32-S3 in tiến trình \texttt{[OTA] Progress: 0\%..100\%}, tự kiểm tra tính toàn vẹn rồi khởi động lại với phiên bản mới (Hình~\ref{fig:demo_ota}).
+Mô-đun \texttt{firmware/master\_node/src/ota\_service.cpp} tích hợp dịch vụ \textbf{ArduinoOTA} chạy trong tác vụ \texttt{ota\_task} trên Core 0 với tên mạng \texttt{SmartGreenhouse-YoloUNO} và mật khẩu xác thực. Quy trình cập nhật gồm 4 bước: (1) tăng hằng số \texttt{FIRMWARE\_VERSION} trong \texttt{ota\_service.h} (từ \texttt{1.0.0} lên \texttt{1.0.1}); (2) biên dịch bản \texttt{.bin} qua PlatformIO; (3) nạp firmware qua mạng Wi-Fi bằng \texttt{espota.py} tới \texttt{192.168.4.1}; và (4) ESP32-S3 in tiến trình \texttt{[OTA] Progress: 0\%..100\%}, tự kiểm tra tính toàn vẹn rồi khởi động lại với phiên bản mới (Hình~\ref{fig:demo_ota}).
 
 \begin{figure}[H]
 \centering
-\demoimagebox{picture/demo_ota_update.png}{Minh chứng cập nhật firmware không dây OTA (T14)}{Chụp log Serial/Terminal quá trình nạp ArduinoOTA đạt 100\% và màn hình hiển thị FIRMWARE\_VERSION mới sau khi ESP32-S3 tự reboot}
+\demoimagebox{picture/demo_ota_update.png}{Minh chứng cập nhật firmware không dây OTA (T14)}{Chụp log Serial/Terminal quá trình nạp ArduinoOTA đạt 100\% và màn hình hiển thị FIRMWARE\_VERSION mới sau khi ESP32-S3 tự khởi động lại}
 \caption{Minh chứng quy trình cập nhật firmware không dây OTA trên Master Node (\texttt{T14})}
 \label{fig:demo_ota}
 \end{figure}
 
 \subsection{Các tính năng nâng cao (\texttt{N01, N06})}
 
-\subsubsection{Trợ lý ảo Nông học Google Gemini LLM (\texttt{N01})}
+\subsubsection{Trợ lý ảo nông học Google Gemini LLM (\texttt{N01})}
 
 Mô-đun \texttt{gateway/llm\_assistant.py} tích hợp trực tiếp \textbf{Google Gemini REST API} (\texttt{/v1beta/models/...:generateContent}) bằng thư viện chuẩn \texttt{urllib.request} không phụ thuộc SDK nặng, áp dụng cơ chế chuyển mạch dự phòng tự động (\textit{auto-failover}) qua 3 mô hình đã kiểm chứng: \texttt{gemini-3.1-flash-lite}, \texttt{gemini-flash-lite-latest} và \texttt{gemini-3-flash-preview}. Hệ thống xây dựng sẵn \textbf{5 hồ sơ cây trồng chuyên biệt} (Bảng~\ref{tab:crop_profiles}) và cấu trúc prompt \textit{Question-First}: luôn trả lời trực diện câu hỏi của người vận hành ở Mục~1 trên cùng, tiếp theo phân tích sinh lý VPD, dự báo 60 phút và tự trích xuất khối hành động chấp hành (\texttt{fan}, \texttt{pump}, \texttt{light}) để bấm áp dụng một chạm trên giao diện (Hình~\ref{fig:demo_gemini}).
 
 \begin{table}[H]
 \centering
-\caption{Thông số 5 hồ sơ cây trồng tích hợp trong Trợ lý Nông học Gemini LLM (\texttt{N01})}
+\caption{Thông số 5 hồ sơ cây trồng tích hợp trong trợ lý nông học Gemini LLM (\texttt{N01})}
 \label{tab:crop_profiles}
 \footnotesize
 \renewcommand{\arraystretch}{1.15}
@@ -409,29 +423,28 @@ Mô-đun \texttt{gateway/llm\_assistant.py} tích hợp trực tiếp \textbf{Go
 \hline
 \textbf{Hồ sơ cây trồng} & \textbf{$T$ tối ưu ($^\circ\text{C}$)} & \textbf{$RH$ tối ưu (\%)} & \textbf{VPD tối ưu (kPa)} & \textbf{Đặc tính sinh học trọng tâm} \\
 \hline
-Strawberry (Dâu tây) & 18 -- 25 & 65 -- 80 & 0,70 -- 1,10 & Nhạy cảm nấm phấn trắng ($RH>85\%$), cháy rìa lá khi $\text{VPD}>1{,}4$. \\
+Strawberry (dâu tây) & 18--25 & 65--80 & 0.70--1.10 & Nhạy cảm nấm phấn trắng ($RH > 85\%$), cháy rìa lá khi $\text{VPD} > 1.4\,\text{kPa}$. \\
 \hline
-Orchid (Hoa Lan) & 20 -- 28 & 60 -- 80 & 0,80 -- 1,20 & Cần đối lưu gió liên tục, tuyệt đối tránh đọng sương thối ngọn. \\
+Orchid (hoa lan) & 20--28 & 60--80 & 0.80--1.20 & Cần đối lưu gió liên tục, tránh đọng sương gây thối ngọn. \\
 \hline
-Mushroom (Nhà Nấm) & 22 -- 26 & 85 -- 95 & 0,30 -- 0,50 & Cần ẩm bão hòa cao, tránh gió mạnh làm khô tơ nấm. \\
+Mushroom (nhà nấm) & 22--26 & 85--95 & 0.30--0.50 & Cần ẩm bão hòa cao, hạn chế gió mạnh làm khô tơ nấm. \\
 \hline
-Cantaloupe (Dưa lưới) & 25 -- 32 & 55 -- 70 & 1,00 -- 1,40 & Ưa nhiệt/nắng mạnh, kiểm soát ẩm tránh nứt quả \& rỉ sắt. \\
+Cantaloupe (dưa lưới) & 25--32 & 55--70 & 1.00--1.40 & Ưa nhiệt và ánh sáng mạnh, kiểm soát ẩm tránh nứt quả \& rỉ sắt. \\
 \hline
-General Greenhouse & 20 -- 32 & 45 -- 85 & 0,45 -- 1,80 & Dải chuẩn nhà kính nhiệt đới CEA/FAO mặc định. \\
+General Greenhouse & 20--32 & 45--85 & 0.45--1.80 & Dải chuẩn nhà kính nhiệt đới CEA/FAO mặc định. \\
 \hline
 \end{tabularx}
 \end{table}
 
 \begin{figure}[H]
 \centering
-\demoimagebox{picture/demo_gemini_llm.png}{Trợ lý Nông học Google Gemini LLM (N01)}{Chụp màn hình Tab Biểu đồ \& AI tại http://localhost:8080 hiển thị biểu đồ dự báo +60p và phản hồi chẩn đoán tiếng Việt của Gemini kèm nút áp dụng khuyến nghị}
-\caption{Giao diện phân tích xu hướng 60 phút và Trợ lý Nông học Google Gemini LLM (\texttt{T09, N01})}
+\demoimagebox{picture/demo_gemini_llm.png}{Trợ lý nông học Google Gemini LLM (N01)}{Chụp màn hình tab Biểu đồ \& AI tại http://localhost:8080 hiển thị biểu đồ dự báo 60 phút và phản hồi chẩn đoán tiếng Việt của Gemini kèm nút áp dụng khuyến nghị}
+\caption{Giao diện phân tích xu hướng 60 phút và trợ lý nông học Google Gemini LLM (\texttt{T09, N01})}
 \label{fig:demo_gemini}
 \end{figure}
 
-\subsubsection{Dashboard tùy biến GREENHOUSE OS \& Hệ thống phát hiện/ghi nhận sự kiện (\texttt{N06})}
+\subsubsection{Dashboard tùy biến GREENHOUSE OS \& hệ thống phát hiện/ghi nhận sự kiện (\texttt{N06})}
 
-Giao diện FastAPI \texttt{GREENHOUSE OS} (\texttt{gateway/web\_app.py}, \texttt{gateway/web/}) gồm 5 phân hệ độc lập: (1) \textit{Tổng quan \& Điều khiển} (KPI thời gian thực, công tắc \texttt{THỦ CÔNG/TỰ ĐỘNG}, huy hiệu chủ quyền, điều khiển Master/Slave/Mesh và nhật ký lệnh); (2) \textit{Node \& Cảm biến} (tự nhận diện phần cứng theo \texttt{caps\_mask}, phân vùng Multi-Zone, chọn chế độ hợp nhất cảm biến); (3) \textit{Biểu đồ \& AI} (Canvas chart tương tác 1h/3h/6h/24h, dự báo 60p và Gemini LLM); (4) \textit{Tưới \& Cảnh báo} (quy tắc tưới, lịch sử sự kiện lọc theo mức độ và xuất CSV); và (5) \textit{Hệ thống} (cấu hình ngưỡng/cổng COM, che token bảo mật).
+Giao diện FastAPI \texttt{GREENHOUSE OS} (\texttt{gateway/web\_app.py}, \texttt{gateway/web/}) gồm 5 phân hệ độc lập: (1) \textit{Tổng quan \& Điều khiển} (KPI thời gian thực, công tắc \texttt{THỦ CÔNG/TỰ ĐỘNG}, huy hiệu chủ quyền, điều khiển Master/Slave/Mesh và nhật ký lệnh); (2) \textit{Node \& Cảm biến} (tự nhận diện phần cứng theo \texttt{caps\_mask}, phân vùng multi-zone, chọn chế độ hợp nhất cảm biến); (3) \textit{Biểu đồ \& AI} (Canvas chart tương tác 1 giờ, 3 giờ, 6 giờ, 24 giờ, dự báo 60 phút và Gemini LLM); (4) \textit{Tưới \& Cảnh báo} (quy tắc tưới, lịch sử sự kiện lọc theo mức độ và xuất CSV); và (5) \textit{Hệ thống} (cấu hình ngưỡng/cổng COM, che token bảo mật).
 
-Hai hàm \texttt{detect\_and\_\allowbreak record\_\allowbreak events()} và \texttt{reconcile\_\allowbreak control\_\allowbreak authority()} trong \texttt{gateway\_\allowbreak service.py} tự động phát hiện và lưu bền vững vào bảng \texttt{event\_logs} (SQLite) đầy đủ các sự kiện quan trọng: \texttt{HEAT\_STRESS}, \texttt{MOLD\_RISK}, \texttt{THERMAL\_SHOCK}, \texttt{DEW\_RISK}, \texttt{RETURN\_TO\_\allowbreak OPTIMAL}, \texttt{NETWORK\_OFFLINE}, \texttt{OFFLINE\_SYNC\_OK}, \texttt{EDGE\_FALLBACK\_\allowbreak ACTIVE}, \texttt{CLOUD\_AUTHORITY\_\allowbreak RESTORED}, \texttt{CONTROL\_MODE\_\allowbreak CHANGE} và \texttt{EMERGENCY\_STOP}. Mọi lệnh điều khiển đều trải qua vòng đời xác nhận trung thực (\texttt{PENDING $\rightarrow$ SENT $\rightarrow$ CONFIRMED / FAILED / TIMEOUT}) đối chiếu ngược với trạng thái phần cứng thực tế do ESP32 phản hồi.
-
+Hai hàm \texttt{detect\_and\_\allowbreak record\_\allowbreak events()} và \texttt{reconcile\_\allowbreak control\_\allowbreak authority()} trong \texttt{gateway\_\allowbreak service.py} tự động phát hiện và lưu bền vững vào bảng \texttt{event\_logs} (SQLite) đầy đủ các sự kiện quan trọng: \texttt{HEAT\_STRESS}, \texttt{MOLD\_RISK}, \texttt{THERMAL\_SHOCK}, \texttt{DEW\_RISK}, \texttt{RETURN\_TO\_\allowbreak OPTIMAL}, \texttt{NETWORK\_OFFLINE}, \texttt{OFFLINE\_SYNC\_OK}, \texttt{CONTROL\_MODE\_\allowbreak CHANGE} và \texttt{EMERGENCY\_STOP}. Mọi lệnh điều khiển đều trải qua vòng đời xác nhận trung thực (\texttt{PENDING $\rightarrow$ SENT $\rightarrow$ CONFIRMED / FAILED / TIMEOUT}) đối chiếu ngược với trạng thái phần cứng thực tế do ESP32 phản hồi.

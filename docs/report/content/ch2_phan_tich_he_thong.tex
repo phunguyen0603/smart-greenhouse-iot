@@ -1,15 +1,15 @@
-\section{PHÂN TÍCH HỆ THỐNG}
+\section{Phân tích hệ thống}
 
 \subsection{Kiến trúc tổng thể}
 
 Hệ thống Smart Greenhouse được thiết kế theo \textbf{mô hình kiến trúc IoT 5 lớp của Timothy Chou} (\textit{Things $\rightarrow$ Connect $\rightarrow$ Collect $\rightarrow$ Learn $\rightarrow$ Do}) \cite{co3037_slides}, áp dụng \textbf{mô hình kết nối kết hợp qua IoT Gateway và mạng cục bộ ESP-NOW}. Lý do lựa chọn mô hình này thay vì kết nối trực tiếp từng thiết bị lên đám mây gồm:
 \begin{enumerate}
     \item \textbf{Tối ưu kết nối và mở rộng nhiều node con:} Các Slave Node đặt rải rác tại nhiều luống cây không cần kết nối Wi-Fi router hay quản lý chứng chỉ MQTT riêng; mọi node con giao tiếp không dây độ trễ thấp qua ESP-NOW về Master Node, sau đó PC IoT Gateway đại diện toàn bộ hệ thống kết nối lên CoreIOT bằng duy nhất một phiên MQTT (\texttt{v1/gateway/*}) \cite{tb_docs, co3037_slides}.
-    \item \textbf{Đảm bảo vận hành liên tục khi mất Internet:} Lớp Gateway cục bộ trang bị cơ sở dữ liệu SQLite chế độ WAL để lưu đệm telemetry và đồng bộ bù $100\%$ khi có mạng, đồng thời kết hợp TinyML tại biên và Cơ chế Đơn chủ quyền điều khiển để tự động chuyển sang chế độ dự phòng biên (\texttt{AUTO\_EDGE\_FALLBACK}) bảo vệ cây trồng.
-    \item \textbf{Phân tách rõ ranh giới xử lý giữa Biên và Đám mây:} Suy luận nhẹ chu kỳ $5\,\text{s}$ chạy trên MCU (TinyML), dự báo chuỗi thời gian và giao diện cục bộ chạy trên PC Gateway (Edge AI), còn lưu trữ dài hạn, tự động hóa tập trung (RuleChain) và cảnh báo đa kênh chạy trên CoreIOT Cloud.
+    \item \textbf{Đảm bảo toàn vẹn dữ liệu và điều khiển tại chỗ khi mất Internet:} Lớp Gateway cục bộ trang bị cơ sở dữ liệu SQLite chế độ WAL để lưu đệm telemetry và đồng bộ bù $100\%$ khi có mạng, đồng thời kết hợp TinyML tại biên, FastAPI local dashboard (\texttt{localhost:8080}) và ESP32 SoftAP (\texttt{192.168.4.1}) giúp người vận hành giám sát và điều khiển trực tiếp không cần Internet.
+    \item \textbf{Phân tách rõ ranh giới xử lý giữa biên và đám mây:} Suy luận nhẹ chu kỳ $5\,\text{s}$ chạy trên MCU (TinyML), dự báo chuỗi thời gian và giao diện cục bộ chạy trên PC Gateway (Edge AI), còn lưu trữ dài hạn, tự động hóa tập trung (RuleChain) và cảnh báo đa kênh chạy trên CoreIOT Cloud.
 \end{enumerate}
 
-Sơ đồ kiến trúc tổng thể 5 lớp cùng chiều luồng dữ liệu (telemetry đi lên) và luồng lệnh điều khiển (RPC/Attribute đi xuống) được thể hiện tại Hình~\ref{fig:arch_overall}.
+Sơ đồ kiến trúc tổng thể 5 lớp cùng chiều luồng dữ liệu (telemetry đi lên) và luồng lệnh điều khiển (RPC/Attribute đi xuống) được thể hiện tại Hình~\ref{fig:arch_overall} (kèm phiên bản sơ đồ tương tác trên FigJam được liên kết ở phần Thông tin nộp bài).
 
 \begin{figure}[H]
 \centering
@@ -17,35 +17,34 @@ Sơ đồ kiến trúc tổng thể 5 lớp cùng chiều luồng dữ liệu (t
 \begin{tikzpicture}[
     font=\footnotesize,
     >=Stealth,
-    layer/.style={draw=black!25, dashed, rounded corners=4pt, inner sep=8pt},
-    things/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=1.35cm, text width=3.55cm},
-    gw/.style={draw=bkaccent, very thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=1.55cm, text width=3.85cm},
-    cloud/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!6, align=center, minimum height=1.35cm, text width=3.65cm},
-    learn/.style={draw=bkgreen, thick, rounded corners=3pt, fill=green!5, align=center, minimum height=1.25cm, text width=4.0cm},
+    things/.style={draw=bkblue, thick, rounded corners=3pt, fill=blue!5, align=center, minimum height=1.35cm, text width=3.65cm},
+    gw/.style={draw=bkaccent, very thick, rounded corners=4pt, fill=teal!6, align=center, minimum height=1.55cm, text width=3.95cm},
+    cloud/.style={draw=bkwarn, thick, rounded corners=3pt, fill=orange!6, align=center, minimum height=1.35cm, text width=3.75cm},
+    learn/.style={draw=bkgreen, thick, rounded corners=3pt, fill=green!5, align=center, minimum height=1.25cm, text width=4.05cm},
     uparr/.style={->, thick, draw=bkblue},
     dnarr/.style={->, thick, dashed, draw=bkred},
     biarr/.style={<->, thick, draw=bkaccent}
 ]
-    % Layer 1: Things
-    \node[things] (slave) {\textbf{Slave Node(s)}\\\scriptsize YoloUNO / ESP32Dev\\RS485 (T02), DHT20, Soil\\Quạt PWM, Bơm, Đèn RGB\\Watchdog Failsafe 45 s};
-    \node[things, right=1.3cm of slave] (master) {\textbf{Master Node (YoloUNO)}\\\scriptsize ESP32-S3 Dual-Core FreeRTOS\\I2C DHT20 + LCD 16x2, RS485\\TinyML TFLM (T04) $\cdot$ OTA (T14)\\AP Webserver \texttt{192.168.4.1} (T07)};
-    \node[things, right=1.1cm of master, text width=3.2cm, fill=blue!2] (apuser) {\textbf{Kỹ sư tại chỗ}\\\scriptsize Smartphone / Laptop\\Wi-Fi \texttt{SmartGreenhouse-AP}\\Captive Portal (Offline)};
+    % Lớp 1: Things
+    \node[things] (slave) {\textbf{Slave node (các luống cây)}\\\scriptsize YoloUNO / ESP32Dev\\RS485 (T02), DHT20, Soil\\Quạt PWM, bơm, đèn RGB\\Watchdog fail-safe $45\,\text{s}$};
+    \node[things, right=1.25cm of slave] (master) {\textbf{Master Node (YoloUNO)}\\\scriptsize ESP32-S3 dual-core FreeRTOS\\I2C DHT20 + LCD $16\times 2$, RS485\\TinyML TFLM (T04) $\cdot$ OTA (T14)\\AP webserver \texttt{192.168.4.1} (T07)};
+    \node[things, right=1.05cm of master, text width=3.6cm, fill=blue!2] (apuser) {\textbf{Kỹ sư tại chỗ}\\\scriptsize Smartphone / laptop\\Wi-Fi \texttt{SmartGreenhouse-AP}\\Captive Portal (ngoại tuyến)};
 
-    % Layer 2: Connect / Gateway
-    \node[gw, above=1.35cm of master, text width=5.0cm] (gwcore) {\textbf{PC IoT Gateway Core (\texttt{gateway\_service.py})}\\\scriptsize T08 $\cdot$ T15: Serial JSON $\leftrightarrow$ MQTT Gateway API\\SQLite WAL Offline Buffer + Single Control Authority\\(\texttt{MANUAL} / \texttt{AUTO\_CLOUD} / \texttt{AUTO\_EDGE\_FALLBACK})};
-    \node[gw, left=1.0cm of gwcore, text width=3.55cm] (gwai) {\textbf{Gateway AI \& FastAPI UI}\\\scriptsize T09: Dự báo +60p, sốc nhiệt\\T10/N06: \texttt{localhost:8080}\\Event Detection \& CSV Log};
+    % Lớp 2: Connect / Gateway
+    \node[gw, above=1.35cm of master, text width=5.15cm] (gwcore) {\textbf{PC IoT Gateway Core (\texttt{gateway\_service.py})}\\\scriptsize T08 $\cdot$ T15: Serial JSON $\leftrightarrow$ MQTT Gateway API\\SQLite WAL offline buffer + đơn chủ quyền\\(\texttt{MANUAL} / \texttt{AUTO\_CLOUD} -- 100\% CoreIOT RuleChain)};
+    \node[gw, left=0.95cm of gwcore, text width=3.65cm] (gwai) {\textbf{Gateway AI \& FastAPI UI}\\\scriptsize T09: Dự báo 60 phút, sốc nhiệt\\T10/N06: \texttt{localhost:8080}\\Phát hiện sự kiện \& xuất CSV};
 
-    % Layer 3: Collect (CoreIOT)
-    \node[cloud, above=1.45cm of gwcore, xshift=-1.6cm, text width=4.3cm] (coreiot) {\textbf{CoreIOT Cloud (\texttt{app.coreiot.io})}\\\scriptsize T11: Device Profile \& Dashboard\\T12: RuleChain (chủ quyền \texttt{AUTO\_CLOUD})\\T13: Alarm \& Telegram Notification};
+    % Lớp 3: Collect (CoreIOT)
+    \node[cloud, above=1.45cm of gwcore, xshift=-1.6cm, text width=4.35cm] (coreiot) {\textbf{CoreIOT Cloud (\texttt{app.coreiot.io})}\\\scriptsize T11: Device Profile \& Dashboard\\T12: RuleChain (chủ quyền \texttt{AUTO\_CLOUD})\\T13: Alarm \& Telegram Notification};
 
-    % Layer 4-5: Learn & Do
-    \node[learn, right=1.0cm of coreiot, text width=4.1cm] (llm) {\textbf{Learn \& Do (N01 + T05)}\\\scriptsize Google Gemini LLM REST API\\Tư vấn 5 hồ sơ cây trồng\\Sinh khuyến nghị chấp hành\\Offline Training (\texttt{ai\_training/})};
+    % Lớp 4-5: Learn & Do
+    \node[learn, right=1.0cm of coreiot, text width=4.15cm] (llm) {\textbf{Learn \& Do (N01 + T05)}\\\scriptsize Google Gemini LLM REST API\\Tư vấn 5 hồ sơ cây trồng\\Sinh khuyến nghị chấp hành\\Huấn luyện ngoại tuyến (\texttt{ai\_training/})};
 
-    % Arrows
-    \draw[biarr] (slave.east) -- node[above, font=\scriptsize]{\textbf{ESP-NOW (T06)}} node[below, font=\scriptsize]{2.4 GHz, PMK/LMK} (master.west);
+    % Mũi tên kết nối
+    \draw[biarr] (slave.east) -- node[above, font=\scriptsize]{\textbf{ESP-NOW (T06)}} node[below, font=\scriptsize]{$2.4\,\text{GHz}$, PMK/LMK} (master.west);
     \draw[biarr] (master.east) -- node[above, font=\scriptsize]{HTTP/DNS} (apuser.west);
 
-    \draw[uparr] ([xshift=-0.45cm]master.north) -- node[left, font=\scriptsize, align=right]{USB CDC Serial\\JSON (115200)} ([xshift=-0.45cm]gwcore.south);
+    \draw[uparr] ([xshift=-0.45cm]master.north) -- node[left, font=\scriptsize, align=right]{USB CDC Serial\\JSON (115,200 baud)} ([xshift=-0.45cm]gwcore.south);
     \draw[dnarr] ([xshift=0.45cm]gwcore.south) -- node[right, font=\scriptsize, align=left]{Lệnh Serial\\(\texttt{FAN\_PWM}, \texttt{SLAVE\_CMD})} ([xshift=0.45cm]master.north);
 
     \draw[biarr] (gwai.east) -- node[above, font=\scriptsize]{SQLite WAL} (gwcore.west);
@@ -55,19 +54,19 @@ Sơ đồ kiến trúc tổng thể 5 lớp cùng chiều luồng dữ liệu (t
 
     \draw[biarr] (gwcore.north east) -- ++(0,0.45) -| node[pos=0.78, right, font=\scriptsize]{HTTPS JSON} (llm.south);
 
-    % Layer labels on left
+    % Nhãn các lớp bên trái
     \node[font=\scriptsize\bfseries, color=bkblue, anchor=east, align=right] at ([xshift=-0.25cm]slave.west) {Lớp 1\\Things};
     \node[font=\scriptsize\bfseries, color=bkaccent, anchor=east, align=right] at ([xshift=-0.25cm]gwai.west) {Lớp 2\\Connect};
     \node[font=\scriptsize\bfseries, color=bkwarn, anchor=east, align=right] at ([xshift=-2.35cm]coreiot.west) {Lớp 3--5\\Collect/Learn/Do};
 \end{tikzpicture}
 \end{adjustbox}
-\caption{Sơ đồ kiến trúc tổng thể Hybrid Edge--Cloud 5 lớp của hệ thống Smart Greenhouse}
+\caption{Sơ đồ kiến trúc tổng thể hybrid edge-cloud 5 lớp của hệ thống Smart Greenhouse}
 \label{fig:arch_overall}
 \end{figure}
 
 \subsection{Phân rã chức năng}
 
-Từ 8 tính năng đề xuất \texttt{F01}--\texttt{F08} ở Mục~1.4, hệ thống được phân rã thành 4 phân hệ chức năng chính gồm: (1) \textit{Thu thập \& Xử lý biên}, (2) \textit{Truyền thông cục bộ \& Điều khiển tại chỗ}, (3) \textit{Gateway, Dự báo AI \& Đơn chủ quyền}, và (4) \textit{Nền tảng Đám mây, OTA \& Trợ lý LLM} (Hình~\ref{fig:func_decomp}).
+Từ 8 tính năng đề xuất \texttt{F01}--\texttt{F08} ở Mục~1.4, hệ thống được phân rã thành 4 phân hệ chức năng chính gồm: (1) \textit{thu thập và xử lý biên}, (2) \textit{truyền thông cục bộ và điều khiển tại chỗ}, (3) \textit{Gateway, dự báo AI và đơn chủ quyền}, và (4) \textit{nền tảng đám mây, OTA và trợ lý LLM} (Hình~\ref{fig:func_decomp}).
 
 \begin{figure}[H]
 \centering
@@ -75,22 +74,22 @@ Từ 8 tính năng đề xuất \texttt{F01}--\texttt{F08} ở Mục~1.4, hệ t
 \begin{tikzpicture}[
     font=\scriptsize,
     >=Stealth,
-    root/.style={draw=bkblue, very thick, rounded corners=4pt, fill=bkblue!12, align=center, text width=5.6cm, minimum height=0.85cm, font=\footnotesize\bfseries},
-    branch/.style={draw=bkaccent, thick, rounded corners=3pt, fill=teal!8, align=center, text width=3.3cm, minimum height=0.85cm, font=\scriptsize\bfseries},
-    leaf/.style={draw=black!45, rounded corners=2pt, fill=light-gray, align=left, text width=3.2cm, inner sep=4pt},
+    root/.style={draw=bkblue, very thick, rounded corners=4pt, fill=bkblue!12, align=center, text width=5.8cm, minimum height=0.85cm, font=\footnotesize\bfseries},
+    branch/.style={draw=bkaccent, thick, rounded corners=3pt, fill=teal!8, align=center, text width=3.35cm, minimum height=0.85cm, font=\scriptsize\bfseries},
+    leaf/.style={draw=black!45, rounded corners=2pt, fill=light-gray, align=left, text width=3.25cm, inner sep=4pt},
     edge/.style={->, thick, draw=black!65}
 ]
-    \node[root] (root) {HỆ THỐNG SMART GREENHOUSE IoT (F01--F08)};
+    \node[root] (root) {Hệ thống Smart Greenhouse IoT (F01--F08)};
 
-    \node[branch, below=0.85cm of root, xshift=-5.55cm] (b1) {1. Cảm biến \&\\TinyML tại biên (F01, F02)};
+    \node[branch, below=0.85cm of root, xshift=-5.6cm] (b1) {1. Cảm biến \&\\TinyML tại biên (F01, F02)};
     \node[branch, right=0.35cm of b1] (b2) {2. Mạng cục bộ \&\\Web AP (F03, F04)};
     \node[branch, right=0.35cm of b2] (b3) {3. Gateway PC \&\\Local OS (F05, F06)};
     \node[branch, right=0.35cm of b3] (b4) {4. CoreIOT Cloud,\\OTA \& LLM (F07, F08)};
 
-    \node[leaf, below=0.45cm of b1] (l1) {-- Đọc I2C DHT20 \& Soil A0\\-- Quét Modbus RS485 CRC16\\-- Lọc Median-5 + EMA ($\alpha=0{,}25$)\\-- Tính VPD \& hiển thị LCD\\-- Train MLP \& suy luận TFLM};
-    \node[leaf, below=0.45cm of b2] (l2) {-- Auto-detect bitmask 16-bit\\-- Ghép đôi NVS + PMK/LMK\\-- Heartbeat 3 s, Timeout 30 s\\-- Slave Failsafe 45 s\\-- Web AP \texttt{192.168.4.1} + DNS};
-    \node[leaf, below=0.45cm of b3] (l3) {-- Cầu nối USB Serial $\leftrightarrow$ MQTT\\-- SQLite WAL Offline Buffer\\-- Arbiter 3 trạng thái chủ quyền\\-- Dự báo +60p, sốc nhiệt/sương\\-- FastAPI 5 Tab + Event CSV};
-    \node[leaf, below=0.45cm of b4] (l4) {-- Dashboard CoreIOT Public\\-- RuleChain lọc \texttt{control\_mode}\\-- Alarm \& Telegram Notice\\-- ArduinoOTA qua Wi-Fi\\-- Gemini LLM 5 hồ sơ cây};
+    \node[leaf, below=0.45cm of b1] (l1) {-- Đọc I2C DHT20 \& soil A0\\-- Quét Modbus RS485 CRC-16\\-- Lọc Median-5 + EMA ($\alpha = 0.25$)\\-- Tính VPD \& hiển thị LCD\\-- Train MLP \& suy luận TFLM};
+    \node[leaf, below=0.45cm of b2] (l2) {-- Auto-detect bitmask 16-bit\\-- Ghép đôi NVS + PMK/LMK\\-- Heartbeat $3\,\text{s}$, timeout $30\,\text{s}$\\-- Slave fail-safe $45\,\text{s}$\\-- Web AP \texttt{192.168.4.1} + DNS};
+    \node[leaf, below=0.45cm of b3] (l3) {-- Cầu nối USB Serial $\leftrightarrow$ MQTT\\-- SQLite WAL offline buffer\\-- Phân quyền \texttt{MANUAL}/\texttt{AUTO\_CLOUD}\\-- Dự báo 60 phút, sốc nhiệt/sương\\-- FastAPI 5 tab + event CSV};
+    \node[leaf, below=0.45cm of b4] (l4) {-- Dashboard CoreIOT public\\-- RuleChain lọc \texttt{control\_mode}\\-- Alarm \& Telegram notice\\-- ArduinoOTA qua Wi-Fi\\-- Gemini LLM 5 hồ sơ cây};
 
     \foreach \b in {b1,b2,b3,b4} {
         \draw[edge] (root.south) -- ++(0,-0.38) -| (\b.north);
@@ -109,11 +108,11 @@ Từ 8 tính năng đề xuất \texttt{F01}--\texttt{F08} ở Mục~1.4, hệ t
 
 \subsubsection{Lớp cảm biến}
 
-Hệ thống cần thu thập đồng thời vi khí hậu không khí ($T$, $RH$, VPD) và thông số vùng rễ (độ ẩm đất hoặc EC/pH/NPK nếu gắn đầu dò công nghiệp). Nhóm so sánh các chuẩn giao tiếp cảm biến phổ biến (Bảng~\ref{tab:sensor_cmp}) và lựa chọn kết hợp hai chuẩn:
+Hệ thống cần thu thập đồng thời vi khí hậu không khí ($T$, $RH$, VPD) và thông số vùng rễ (độ ẩm đất hoặc EC/pH/NPK nếu gắn đầu dò công nghiệp). Nhóm so sánh các chuẩn giao tiếp cảm biến phổ biến (Bảng~\ref{tab:sensor_cmp}) và lựa chọn kết hợp ba phương thức thu thập:
 \begin{itemize}
-    \item \textbf{I2C (DHT20 địa chỉ \texttt{0x38}):} Dùng cho điểm đo ngắn ngay cạnh bo mạch YoloUNO (SDA=\texttt{GPIO 11}, SCL=\texttt{GPIO 12}, chu kỳ $2\,\text{s}$), chia sẻ chung bus I2C với màn hình LCD 16x2 (\texttt{0x21}) và hỗ trợ tự nhận diện cảm biến mở rộng BH1750 (ánh sáng Lux) / SCD40 ($\text{CO}_2$). Dữ liệu thô được lọc qua \textbf{bộ lọc 2 tầng Median-5 + EMA ($\alpha=0{,}25$)} để khử nhiễu gai tức thời và làm mượt tín hiệu trước khi tính VPD.
-    \item \textbf{Modbus RTU trên RS485 (\texttt{T02}):} Dùng cho cảm biến nhiệt độ--độ ẩm không khí công nghiệp (đầu lọc PE trắng, thân lục giác đồng, chống ẩm cao trong nhà kính) qua UART2 (\texttt{TX=GPIO 18, RX=GPIO 21}). Chuẩn vi sai A--B của RS485 chống nhiễu điện từ rất tốt từ máy bơm/quạt và cho phép kéo dây tới $1.200\,\text{m}$ \cite{modbus2012, co3037_slides}.
-    \item \textbf{Analog ADC 12-bit (\texttt{GPIO 1 / A0}):} Đọc cảm biến độ ẩm đất điện dung bằng công thức nội suy tuyến tính chuẩn kẹp trong $[0, 100]\%$, kết hợp cơ chế \textit{probing} điện trở kéo lên/kéo xuống (\texttt{INPUT\_PULLUP/PULLDOWN}) để tự phát hiện xem cảm biến có thực sự được cắm hay không.
+    \item \textbf{I2C (DHT20 địa chỉ \texttt{0x38}):} Dùng cho điểm đo ngắn ngay cạnh bo mạch YoloUNO (\texttt{SDA=GPIO 11}, \texttt{SCL=GPIO 12}, chu kỳ $2\,\text{s}$), chia sẻ chung bus I2C với màn hình LCD $16\times 2$ (\texttt{0x21}) và hỗ trợ tự nhận diện cảm biến mở rộng BH1750 (ánh sáng Lux) / SCD40 ($\text{CO}_2$). Dữ liệu thô được lọc qua \textbf{bộ lọc 2 tầng Median-5 + EMA ($\alpha = 0.25$)} để khử nhiễu gai tức thời và làm mượt tín hiệu trước khi tính VPD.
+    \item \textbf{Modbus RTU trên RS485 (\texttt{T02}):} Dùng cho cảm biến nhiệt độ--độ ẩm không khí công nghiệp (đầu lọc PE trắng, thân lục giác đồng chống ẩm trong nhà kính) qua UART2 (\texttt{TX=GPIO 18}, \texttt{RX=GPIO 21}). Chuẩn vi sai A--B của RS485 chống nhiễu điện từ tốt từ máy bơm/quạt và cho phép kéo dây tới $1,200\,\text{m}$ \cite{modbus2012, co3037_slides}.
+    \item \textbf{Analog ADC 12-bit (\texttt{GPIO 1 / A0}):} Đọc cảm biến độ ẩm đất điện dung bằng công thức nội suy tuyến tính chuẩn giới hạn trong $[0,\; 100]\%$, kết hợp cơ chế kiểm tra điện trở kéo lên/kéo xuống (\texttt{INPUT\_PULLUP/PULLDOWN}) để tự phát hiện cảm biến có đang được cắm thực tế hay không.
 \end{itemize}
 
 \begin{table}[H]
@@ -126,11 +125,11 @@ Hệ thống cần thu thập đồng thời vi khí hậu không khí ($T$, $RH
 \hline
 \textbf{Chuẩn cảm biến} & \textbf{Tầm dây} & \textbf{Chống nhiễu} & \textbf{Độ phức tạp} & \textbf{Quyết định trong đề tài} \\
 \hline
-I2C (DHT20) & Ngắn ($< 1\,\text{m}$) & Trung bình & Thấp (2 dây) & \textbf{Chọn} làm cảm biến nội bộ ngay tại Node cùng LCD. \\
+I2C (DHT20) & Ngắn ($< 1\,\text{m}$) & Trung bình & Thấp (2 dây) & \textbf{Chọn} làm cảm biến nội bộ ngay tại node cùng LCD. \\
 \hline
-\textbf{Modbus RS485} & \textbf{Rất xa ($\le 1.200\,\text{m}$)} & \textbf{Rất cao (vi sai)} & Trung bình (UART + MAX485) & \textbf{Chọn (\texttt{T02})} cho cảm biến nhiệt ẩm không khí công nghiệp / đất 7-in-1. \\
+\textbf{Modbus RS485} & \textbf{Rất xa ($\le 1,200\,\text{m}$)} & \textbf{Rất cao (vi sai)} & Trung bình (UART + MAX485) & \textbf{Chọn (\texttt{T02})} cho cảm biến nhiệt ẩm không khí công nghiệp / đất 7-in-1. \\
 \hline
-Analog ADC & Ngắn ($< 2\,\text{m}$) & Thấp & Rất thấp & \textbf{Chọn} hỗ trợ Plug \& Play cho cảm biến độ ẩm đất. \\
+Analog ADC & Ngắn ($< 2\,\text{m}$) & Thấp & Rất thấp & \textbf{Chọn} hỗ trợ plug-and-play cho cảm biến độ ẩm đất. \\
 \hline
 BLE (T03) & Không dây ($\approx 10$--$50\,\text{m}$) & Trung bình & Cao (GATT/Scan) & Không chọn; thay bằng ESP-NOW (\texttt{T06}) băng thông cao hơn. \\
 \hline
@@ -141,44 +140,43 @@ BLE (T03) & Không dây ($\approx 10$--$50\,\text{m}$) & Trung bình & Cao (GATT
 
 Hệ thống tổ chức truyền thông thành 3 chặng tối ưu theo cự ly và băng thông:
 \begin{enumerate}
-    \item \textbf{Chặng Node $\leftrightarrow$ Node bằng ESP-NOW (\texttt{T06}):} So với Wi-Fi (phụ thuộc router, độ trễ cao khi tái kết nối), BLE (tầm ngắn, cấu trúc GATT phức tạp) và LoRa (tốc độ rất thấp $\le 50\,\text{kbps}$, cần thêm module RF ngoài), giao thức \textbf{ESP-NOW} tích hợp sẵn trên chip ESP32-S3 truyền trực tiếp theo địa chỉ MAC 6 byte không cần router, độ trễ chỉ vài mili-giây, kích thước khung tới $250\,\text{byte}$ và hỗ trợ mã hóa AES-CCMP bằng khóa PMK/LMK \cite{espressif_espnow, co3037_slides}.
-    \item \textbf{Chặng Master Node $\leftrightarrow$ PC Gateway bằng USB CDC Serial:} Truyền mỗi gói JSON hoàn chỉnh ở tốc độ $115.200\,\text{baud}$ bằng một lệnh \texttt{Serial.write()} nguyên tử (\textit{atomic}) kèm cơ chế đánh thức sự kiện tức thời (\texttt{xTaskNotifyGive}) khi có thay đổi trạng thái thiết bị, rút ngắn độ trễ phản hồi xuống dưới $150\,\text{ms}$.
+    \item \textbf{Chặng Node $\leftrightarrow$ Node bằng ESP-NOW (\texttt{T06}):} So với Wi-Fi (phụ thuộc router, độ trễ cao khi tái kết nối), BLE (tầm ngắn, cấu trúc GATT phức tạp) và LoRa (tốc độ rất thấp $\le 50\,\text{kbps}$, cần thêm module RF ngoài), giao thức \textbf{ESP-NOW} tích hợp sẵn trên chip ESP32-S3 truyền trực tiếp theo địa chỉ MAC 6 byte không cần router, độ trễ chỉ vài mili-giây, kích thước khung tới $250\,\text{B}$ và hỗ trợ mã hóa AES-CCMP bằng khóa PMK/LMK \cite{espressif_espnow, co3037_slides}.
+    \item \textbf{Chặng Master Node $\leftrightarrow$ PC Gateway bằng USB CDC Serial:} Truyền mỗi gói JSON hoàn chỉnh ở tốc độ $115,200\,\text{baud}$ bằng một lệnh \texttt{Serial.write()} nguyên tử (\textit{atomic}) kèm cơ chế đánh thức sự kiện tức thời (\texttt{xTaskNotifyGive}) khi có thay đổi trạng thái thiết bị, rút ngắn độ trễ phản hồi xuống dưới $150\,\text{ms}$.
     \item \textbf{Chặng PC Gateway $\leftrightarrow$ CoreIOT Cloud bằng MQTT QoS=1 (\texttt{T08}, \texttt{T15}):} So với HTTP polling (header lớn, mở/đóng TCP liên tục gây tốn tài nguyên và trễ) hay CoAP (UDP dễ bị chặn qua NAT), MQTT trên TCP cổng \texttt{1883} là lựa chọn chuẩn cho telemetry thời gian thực và điều khiển RPC hai chiều \cite{co3037_slides, tb_docs}. Hệ thống hỗ trợ linh hoạt cả hai bộ topic chuẩn CoreIOT (Bảng~\ref{tab:mqtt_topics}).
 \end{enumerate}
 
 \begin{table}[H]
 \centering
-\caption{Bảng tổng hợp các chủ đề (Topic) MQTT giao tiếp với CoreIOT}
+\caption{Tổng hợp các chủ đề (topic) MQTT giao tiếp với CoreIOT}
 \label{tab:mqtt_topics}
 \scriptsize
 \renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{|L{2.8cm}|L{4.5cm}|L{3.5cm}|Y|}
 \hline
-\textbf{Chức năng} & \textbf{Chế độ Direct Device (\texttt{T08})} & \textbf{Chế độ Gateway Sync (\texttt{T15})} & \textbf{Chiều \& Payload chính} \\
+\textbf{Chức năng} & \textbf{Chế độ Direct Device (\texttt{T08})} & \textbf{Chế độ Gateway Sync (\texttt{T15})} & \textbf{Chiều \& payload chính} \\
 \hline
-Báo kết nối Sub-device & Tự động qua Access Token & \texttt{v1/gateway/connect} & GW $\rightarrow$ Cloud: \texttt{\{"device", "type"\}} \\
+Báo kết nối sub-device & Tự động qua Access Token & \texttt{v1/gateway/connect} & GW $\rightarrow$ Cloud: \texttt{\{"device", "type"\}} \\
 \hline
-Gửi Telemetry & \texttt{v1/devices/me/telemetry} & \texttt{v1/gateway/telemetry} & GW $\rightarrow$ Cloud: $T, H$, VPD, TinyML, AI +60p, \texttt{control\_mode}, \texttt{control\_\allowbreak authority} \\
+Gửi telemetry & \texttt{v1/devices/me/telemetry} & \texttt{v1/gateway/telemetry} & GW $\rightarrow$ Cloud: $T, H$, VPD, TinyML, AI 60 phút, \texttt{control\_mode}, \texttt{control\_\allowbreak authority} \\
 \hline
-Đồng bộ Attributes & \texttt{v1/devices/me/attributes} & \texttt{v1/gateway/attributes} & 2 chiều: ngưỡng Zone \& Shared Attribute \texttt{control\_mode} \\
+Đồng bộ attributes & \texttt{v1/devices/me/attributes} & \texttt{v1/gateway/attributes} & 2 chiều: ngưỡng Zone \& Shared Attribute \texttt{control\_mode} \\
 \hline
 Điều khiển RPC & \texttt{v1/devices/me/rpc/\allowbreak request/+}\\ \texttt{v1/devices/me/rpc/\allowbreak response/\{id\}} & \texttt{v1/gateway/rpc} & 2 chiều: \texttt{setStateFAN}, \texttt{setStatePUMP}, \texttt{setStateLED}, \texttt{setControlMode}, \texttt{SLAVE\_CMD} \\
 \hline
 \end{tabularx}
 \end{table}
 
-\subsubsection{Lớp IoT Gateway và Cơ chế Đơn chủ quyền điều khiển}
+\subsubsection{Lớp IoT Gateway và cơ chế đơn chủ quyền điều khiển}
 
 PC IoT Gateway (\texttt{gateway/gateway\_service.py}, \texttt{T08}, \texttt{T15}) đóng vai trò cầu nối lớp 2 (\textit{Connect}) giữa mạng vật lý (USB Serial/ESP-NOW) và CoreIOT Cloud, kết hợp lưu trữ cục bộ SQLite WAL (\texttt{gateway\_buffer.db}) và giao diện FastAPI (\texttt{T10}).
 
-\noindent\textbf{Giải quyết bài toán xung đột điều khiển (Single Control Authority Principle):} Trong thiết kế hệ thống điều khiển nối mạng chuẩn ISA-95 \cite{isa95} và kiến trúc ThingsBoard Gateway/Edge \cite{tb_docs}, một lỗi nghiêm trọng thường gặp là để đồng thời cả PC Gateway và CoreIOT RuleChain cùng tự động bật/tắt quạt--bơm (\textit{Split-Brain Conflict}). Khi đó, lệnh từ RuleChain và lệnh từ Gateway liên tục ghi đè lẫn nhau, khiến người vận hành phải chuyển sang chế độ \texttt{MANUAL} một cách nghịch lý chỉ để RuleChain hoạt động.
+\noindent\textbf{Giải quyết bài toán xung đột điều khiển (Single Control Authority Principle):} Trong thiết kế hệ thống điều khiển nối mạng chuẩn ISA-95 \cite{isa95} và kiến trúc ThingsBoard Gateway/Edge \cite{tb_docs}, một lỗi nghiêm trọng thường gặp là để đồng thời cả PC Gateway và CoreIOT RuleChain cùng tự động bật/tắt quạt--bơm (\textit{split-brain conflict}). Khi đó, lệnh từ RuleChain và lệnh từ Gateway liên tục ghi đè lẫn nhau, khiến người vận hành phải chuyển sang chế độ \texttt{MANUAL} chỉ để RuleChain không bị xung đột.
 
-Để khắc phục triệt để và đạt chuẩn học thuật, nhóm thiết kế \textbf{Bộ phân xử Đơn chủ quyền điều khiển (\textit{Single Control Authority Arbiter})} tuân thủ nguyên tắc: \textit{tại mọi thời điểm, chỉ có duy nhất một thực thể được phép nắm quyền tự động điều khiển cơ cấu chấp hành}, vận hành theo máy trạng thái 3 trạng thái (Hình~\ref{fig:authority_fsm}):
+Để khắc phục triệt để và đạt chuẩn học thuật, nhóm thiết kế kiến trúc phân tách rõ trách nhiệm giữa biên và đám mây theo \textbf{Phương án A --- Cơ chế đơn chủ quyền tập trung đám mây (\textit{Cloud-Centric Single Control Authority})}: \textit{loại bỏ hoàn toàn vòng lặp tự động bật/tắt tải khỏi PC Gateway}, giao $100\%$ quyền tự động cho \textbf{CoreIOT RuleChain}, vận hành theo máy trạng thái 2 quyền rõ ràng (Hình~\ref{fig:authority_fsm}):
 \begin{itemize}
-    \item \textbf{\texttt{MANUAL} (Thủ công):} Cả CoreIOT RuleChain lẫn Gateway đều không tự bật/tắt tải; người vận hành điều khiển trực tiếp từ Local Dashboard, CoreIOT Dashboard hoặc ESP32 AP. CoreIOT vẫn tiếp tục lưu TimeSeries và gửi Alarm/Notification (\texttt{T13}) để đảm bảo an toàn giám sát.
-    \item \textbf{\texttt{AUTO\_CLOUD} (Chủ quyền CoreIOT RuleChain):} Kích hoạt khi \texttt{control\_mode == "AUTO"} và kết nối MQTT tới CoreIOT đang trực tuyến (hoặc vừa gián đoạn $< 15\,\text{s}$ theo cửa sổ hysteresis chống dao động). \textbf{CoreIOT RuleChain (\texttt{T12}) là bộ não tự động duy nhất}; Gateway đóng băng hoàn toàn các hàm tự động cục bộ (\texttt{evaluate\_\allowbreak climate\_\allowbreak automation}, nhánh kích hoạt mới trong \texttt{evaluate\_\allowbreak irrigation\_\allowbreak automation}) và chỉ chuyển tiếp lệnh RPC từ RuleChain xuống phần cứng.
-    \item \textbf{\texttt{AUTO\_EDGE\_FALLBACK} (Dự phòng Biên khi mất mạng):} Chỉ kích hoạt khi \texttt{control\_mode == "AUTO"} và mất kết nối MQTT $\ge 15\,\text{s}$. Gateway ghi sự kiện \texttt{EDGE\_FALLBACK\_ACTIVE}, tạm thời tiếp quản quyền tự động điều khiển an toàn dựa trên nhãn TinyML (\texttt{T04}) và quy tắc tưới đã lưu để bảo vệ cây trồng. Ngay khi Internet phục hồi, Gateway đồng bộ bù toàn bộ dữ liệu đệm SQLite (\texttt{T15}), ghi sự kiện \texttt{CLOUD\_AUTHORITY\_RESTORED} và lập tức hoàn trả chủ quyền về \texttt{AUTO\_CLOUD}.
-    \item \textbf{Lớp an toàn cứng tầng 1 (Safety Interlock):} Nút \texttt{EMERGENCY\_STOP} luôn ngắt toàn bộ tải, ép chế độ về \texttt{MANUAL} và đẩy ngay lên CoreIOT; Slave Node luôn duy trì Watchdog Failsafe $45\,\text{s}$ độc lập ở tầng vi điều khiển.
+    \item \textbf{\texttt{MANUAL} (thủ công):} Cả CoreIOT RuleChain lẫn Gateway đều không tự bật/tắt tải; người vận hành điều khiển trực tiếp từ local dashboard, CoreIOT Dashboard hoặc ESP32 AP. CoreIOT vẫn lưu TimeSeries và gửi Alarm/Notification (\texttt{T13}) để đảm bảo an toàn giám sát, đồng thời Gateway chặn mọi RPC gắn nhãn \texttt{source == "rulechain"} ở lớp phòng vệ sâu (\textit{defense-in-depth}).
+    \item \textbf{\texttt{AUTO\_CLOUD} (chủ quyền 100\% CoreIOT RuleChain):} Kích hoạt khi \texttt{control\_mode == "AUTO"} (đồng bộ hai chiều qua Telemetry, Client/Shared Attributes và RPC \texttt{setControlMode}/\texttt{setAutoMode}). \textbf{CoreIOT RuleChain (\texttt{T12}) là bộ não tự động duy nhất} điều phối bật/tắt quạt và bơm (kèm hysteresis); PC Gateway chỉ đóng vai trò cầu nối truyền dữ liệu, chạy AI dự báo (\texttt{T09}), ghi log sự kiện (\texttt{N06}) và lưu đệm SQLite WAL (\texttt{T15}) khi mất mạng.
+    \item \textbf{Lớp an toàn cứng tầng 1 (Safety Interlock):} Nút \texttt{EMERGENCY\_STOP} luôn ngắt toàn bộ tải, ép chế độ về \texttt{MANUAL} và đồng bộ ngay lên CoreIOT; Slave Node luôn duy trì Watchdog fail-safe $45\,\text{s}$ độc lập ở tầng vi điều khiển.
 \end{itemize}
 
 \begin{figure}[H]
@@ -187,24 +185,20 @@ PC IoT Gateway (\texttt{gateway/gateway\_service.py}, \texttt{T08}, \texttt{T15}
 \begin{tikzpicture}[
     font=\footnotesize,
     >=Stealth,
-    state/.style={draw=bkblue, very thick, rounded corners=8pt, align=center, minimum height=1.6cm, text width=4.3cm},
+    state/.style={draw=bkblue, very thick, rounded corners=8pt, align=center, minimum height=2.0cm, text width=5.45cm},
+    note/.style={draw=bkwarn, dashed, rounded corners=5pt, fill=orange!6, align=center, text width=12.4cm, inner sep=6pt},
     arr/.style={->, thick, draw=black!75}
 ]
-    \node[state, fill=light-gray] (manual) {\textbf{\texttt{MANUAL}}\\\scriptsize Người vận hành làm chủ\\RuleChain chỉ lưu TS \& Alarm\\Gateway tắt mọi vòng Auto};
-    \node[state, fill=blue!7, right=2.4cm of manual, yshift=1.4cm] (cloud) {\textbf{\texttt{AUTO\_CLOUD}}\\\scriptsize \textbf{CoreIOT RuleChain} chủ quyền\\(\texttt{msg.control\_mode=="AUTO"})\\Gateway đóng băng Auto cục bộ};
-    \node[state, fill=orange!10, draw=bkwarn, right=2.4cm of manual, yshift=-1.4cm] (edge) {\textbf{\texttt{AUTO\_EDGE\_FALLBACK}}\\\scriptsize \textbf{Gateway} tạm giữ quyền biên\\Chạy TinyML \& quy tắc tưới\\Lưu đệm SQLite chờ đồng bộ};
+    \node[state, fill=light-gray] (manual) {\textbf{\texttt{MANUAL} (Thủ công)}\\\scriptsize Người vận hành điều khiển trực tiếp\\trên local UI, CoreIOT hoặc AP \texttt{192.168.4.1}.\\CoreIOT chỉ lưu TimeSeries \& Alarm (\texttt{T13});\\Gateway chặn mọi RPC gắn nhãn \texttt{rulechain}.};
+    \node[state, fill=blue!7, right=2.8cm of manual] (cloud) {\textbf{\texttt{AUTO\_CLOUD} (CoreIOT RuleChain)}\\\scriptsize \textbf{CoreIOT RuleChain (\texttt{T12}) điều phối 100\%}\\bật/tắt quạt \& bơm (\texttt{msg.control\_mode=="AUTO"}).\\Gateway chỉ làm cầu nối truyền telemetry/RPC,\\không chạy bất kỳ vòng lặp tự động cục bộ nào.};
 
-    \draw[arr] ([yshift=0.35cm]manual.east) -- node[above, sloped, font=\scriptsize]{Bật \texttt{AUTO} (Online)} (cloud.west);
-    \draw[arr, draw=bkred] ([yshift=-0.25cm]cloud.west) -- node[below, sloped, font=\scriptsize]{\texttt{MANUAL} / \texttt{E-STOP}} ([yshift=0.05cm]manual.east);
+    \draw[arr, draw=bkgreen] ([yshift=0.38cm]manual.east) -- node[above, font=\scriptsize]{Bật \texttt{AUTO} (local / CoreIOT)} ([yshift=0.38cm]cloud.west);
+    \draw[arr, draw=bkred] ([yshift=-0.38cm]cloud.west) -- node[below, font=\scriptsize]{\texttt{MANUAL} hoặc \texttt{EMERGENCY\_STOP}} ([yshift=-0.38cm]manual.east);
 
-    \draw[arr] ([yshift=-0.35cm]manual.east) -- node[below, sloped, font=\scriptsize]{Bật \texttt{AUTO} (Offline $\ge 15\,\text{s}$)} (edge.west);
-    \draw[arr, draw=bkred] ([yshift=0.25cm]edge.west) -- node[above, sloped, font=\scriptsize]{\texttt{MANUAL} / \texttt{E-STOP}} ([yshift=-0.05cm]manual.east);
-
-    \draw[arr, draw=bkwarn] ([xshift=-0.55cm]cloud.south) -- node[left, font=\scriptsize, align=right]{Mất MQTT $\ge 15\,\text{s}$\\(\texttt{EDGE\_FALLBACK\_ACTIVE})} ([xshift=-0.55cm]edge.north);
-    \draw[arr, draw=bkgreen] ([xshift=0.55cm]edge.north) -- node[right, font=\scriptsize, align=left]{MQTT Online trở lại\\(\texttt{CLOUD\_AUTHORITY\_RESTORED})} ([xshift=0.55cm]cloud.south);
+    \node[note, anchor=north] at ($(manual.south)!0.5!(cloud.south) + (0,-0.6cm)$) {\textbf{Khi mất Internet:} PC Gateway tự động lưu đệm telemetry vào SQLite WAL (\texttt{T15}) để đồng bộ bù $100\%$ khi có mạng trở lại; người vận hành luôn có thể chuyển về \texttt{MANUAL} để điều khiển trực tiếp tại chỗ qua \texttt{localhost:8080} hoặc Wi-Fi AP \texttt{192.168.4.1}.};
 \end{tikzpicture}
 \end{adjustbox}
-\caption{Máy trạng thái Cơ chế Đơn chủ quyền điều khiển (Single Control Authority FSM)}
+\caption{Máy trạng thái phân quyền điều khiển theo Phương án A (Cloud-Centric Single Control Authority)}
 \label{fig:authority_fsm}
 \end{figure}
 
@@ -213,19 +207,19 @@ PC IoT Gateway (\texttt{gateway/gateway\_service.py}, \texttt{T08}, \texttt{T15}
 Tuân thủ định hướng phân tầng AI trong mô hình 5 lớp \cite{co3037_slides, warden2019}, hệ thống triển khai \textbf{3 tầng AI chuyên biệt} với bài toán, dữ liệu và tài nguyên tương xứng (Bảng~\ref{tab:ai_tiers}):
 \begin{table}[H]
 \centering
-\caption{Phân tầng kiến trúc Trí tuệ nhân tạo trong hệ thống Smart Greenhouse}
+\caption{Phân tầng kiến trúc trí tuệ nhân tạo trong hệ thống Smart Greenhouse}
 \label{tab:ai_tiers}
 \scriptsize
 \renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{|L{2.2cm}|L{2.65cm}|L{3.25cm}|L{3.45cm}|Y|}
 \hline
-\textbf{Tầng AI} & \textbf{Vị trí chạy} & \textbf{Mô hình / Thuật toán} & \textbf{Đầu vào $\rightarrow$ Đầu ra} & \textbf{Vai trò cốt lõi} \\
+\textbf{Tầng AI} & \textbf{Vị trí chạy} & \textbf{Mô hình / thuật toán} & \textbf{Đầu vào $\rightarrow$ đầu ra} & \textbf{Vai trò cốt lõi} \\
 \hline
-\textbf{TinyML (\texttt{T04, T05})} & Lớp 1: ESP32-S3 (\texttt{tinyml\_\allowbreak task}) & Keras MLP ($4 \rightarrow 16 \rightarrow 8 \rightarrow 3$, TFLite Micro $3{,}2\,\text{KB}$) & $[T, H, \Delta T, \Delta H]$ (Z-score) $\rightarrow$ 3 lớp trạng thái vi khí hậu & Phát hiện tức thời sốc nhiệt/nấm mốc tại biên ($\approx$ vài $\mu\text{s}$), chạy offline. \\
+\textbf{TinyML (\texttt{T04, T05})} & Lớp 1: ESP32-S3 (\texttt{tinyml\_\allowbreak task}) & Keras MLP ($4 \rightarrow 16 \rightarrow 8 \rightarrow 3$, TFLite Micro $3,164\,\text{B}$) & $[T, H, \Delta T, \Delta H]$ (Z-score) $\rightarrow$ 3 lớp trạng thái vi khí hậu & Phát hiện tức thời sốc nhiệt/nấm mốc tại biên ($\approx$ vài $\mu\text{s}$), chạy ngoại tuyến. \\
 \hline
-\textbf{Edge AI (\texttt{T09})} & Lớp 2: PC Gateway (\texttt{gateway\_\allowbreak ai.py}) & Hồi quy tuyến tính cửa sổ trượt $60$ mẫu (\texttt{np.polyfit}) & Chuỗi $(t_i, T_i, H_i)$ $\rightarrow$ $T_{+60\text{p}}$, $H_{+60\text{p}}$, $\text{VPD}_{+60\text{p}}$, cờ sốc nhiệt/đọng sương & Dự báo xu hướng 60 phút, cảnh báo sớm sự kiện bất thường lên Dashboard \& CoreIOT. \\
+\textbf{Edge AI (\texttt{T09})} & Lớp 2: PC Gateway (\texttt{gateway\_\allowbreak ai.py}) & Hồi quy tuyến tính cửa sổ trượt $60$ mẫu (\texttt{np.polyfit}) & Chuỗi $(t_i, T_i, H_i)$ $\rightarrow$ $T_{+60\text{p}}$, $H_{+60\text{p}}$, $\text{VPD}_{+60\text{p}}$, cờ sốc nhiệt/đọng sương & Dự báo xu hướng 60 phút, cảnh báo sớm sự kiện bất thường lên dashboard \& CoreIOT. \\
 \hline
-\textbf{Cloud LLM (\texttt{N01})} & Lớp 4--5: Gemini API (\texttt{llm\_\allowbreak assistant.py}) & Google Gemini (\texttt{gemini-3.1-\allowbreak flash-lite} failover 3 model) & Telemetry + VPD + Dự báo + Hồ sơ cây + Câu hỏi $\rightarrow$ Chẩn đoán \& gợi ý chấp hành & Tư vấn sinh lý nông học chuyên sâu bằng tiếng Việt theo 5 giống cây trồng. \\
+\textbf{Cloud LLM (\texttt{N01})} & Lớp 4--5: Gemini API (\texttt{llm\_\allowbreak assistant.py}) & Google Gemini (\texttt{gemini-3.1-\allowbreak flash-lite} failover 3 model) & Telemetry + VPD + dự báo + hồ sơ cây + câu hỏi $\rightarrow$ chẩn đoán \& gợi ý chấp hành & Tư vấn sinh lý nông học chuyên sâu bằng tiếng Việt theo 5 giống cây trồng. \\
 \hline
 \end{tabularx}
 \end{table}
@@ -234,8 +228,8 @@ Tuân thủ định hướng phân tầng AI trong mô hình 5 lớp \cite{co303
 
 Tầng ứng dụng kết hợp đồng bộ giữa nền tảng quản trị tập trung trên đám mây và giao diện vận hành cục bộ:
 \begin{itemize}
-    \item \textbf{CoreIOT Platform (\texttt{T11}, \texttt{T12}, \texttt{T13}, \texttt{T14}):} Cấu hình Device Profile \texttt{Greenhouse\_Profile}, Dashboard giám sát--điều khiển công khai \texttt{Smart Greenhouse Monitor \& Control} với đồng hồ đo $T, H$, VPD, chuỗi lịch sử và công tắc RPC; RuleChain \texttt{Smart Greenhouse RuleChain} lọc \texttt{msg.control\_mode === "AUTO"} để phát lệnh RPC tự động bật/tắt quạt--bơm, đồng thời chạy song song nhánh \texttt{Create Alarm} đẩy thông báo qua Notification Center và Telegram; hỗ trợ cập nhật OTA qua \texttt{ArduinoOTA}.
-    \item \textbf{GREENHOUSE OS Local Dashboard (\texttt{T10}, \texttt{N06}):} Xây dựng bằng FastAPI + HTML5/CSS/JS thuần (5 Tab tiếng Việt) phục vụ tại \texttt{http://localhost:8080}, trực quan hóa trạng thái chủ quyền điều khiển, đa vùng trồng (Multi-Zone), phát hiện--lưu vết sự kiện trong SQLite và xuất báo cáo CSV.
+    \item \textbf{CoreIOT Platform (\texttt{T11}, \texttt{T12}, \texttt{T13}, \texttt{T14}):} Cấu hình Device Profile \texttt{Greenhouse\_Profile}, dashboard giám sát--điều khiển công khai \texttt{Smart Greenhouse Monitor \& Control} với đồng hồ đo $T, H$, VPD, chuỗi lịch sử và công tắc RPC; RuleChain \texttt{Smart Greenhouse RuleChain} lọc \texttt{msg.control\_mode === "AUTO"} để phát lệnh RPC tự động bật/tắt quạt--bơm, đồng thời chạy song song nhánh \texttt{Create Climate Alarm} gửi thông báo qua Notification Center và Telegram; hỗ trợ cập nhật OTA qua \texttt{ArduinoOTA}.
+    \item \textbf{GREENHOUSE OS Local Dashboard (\texttt{T10}, \texttt{N06}):} Xây dựng bằng FastAPI + HTML5/CSS/JS thuần (5 tab tiếng Việt) phục vụ tại \texttt{http://localhost:8080}, trực quan hóa trạng thái chủ quyền điều khiển, đa vùng trồng (multi-zone), phát hiện--lưu vết sự kiện trong SQLite và xuất báo cáo CSV.
 \end{itemize}
 
 \subsection{Ánh xạ tính năng -- yếu tố công nghệ}
@@ -244,29 +238,29 @@ Bảng~\ref{tab:feature_tech_map} ánh xạ tường minh toàn bộ 8 tính nă
 
 \begin{table}[H]
 \centering
-\caption{Ánh xạ tính năng hệ thống với các yếu tố công nghệ trong thang điểm BTL}
+\caption{Ánh xạ tính năng hệ thống với các yếu tố công nghệ trong thang điểm bài tập lớn}
 \label{tab:feature_tech_map}
 \footnotesize
 \renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{|C{0.9cm}|Y|C{2.9cm}|L{3.9cm}|}
 \hline
-\textbf{Mã} & \textbf{Mô tả ngắn tính năng} & \textbf{Mã công nghệ} & \textbf{Thiết bị / Thành phần} \\
+\textbf{Mã} & \textbf{Mô tả ngắn tính năng} & \textbf{Mã công nghệ} & \textbf{Thiết bị / thành phần} \\
 \hline
-\textbf{F01} & Đo I2C DHT20, Modbus RTU RS485, ẩm đất Analog, lọc Median-5 + EMA \& LCD & \textbf{T02} \textit{(nền cho T04, T07)} & Master/Slave YoloUNO + DHT20 + RS485 + LCD 16x2 \\
+\textbf{F01} & Đo I2C DHT20, Modbus RTU RS485, ẩm đất analog, lọc Median-5 + EMA \& LCD & \textbf{T02} \textit{(nền cho T04, T07)} & Master/Slave YoloUNO + DHT20 + RS485 + LCD $16\times 2$ \\
 \hline
-\textbf{F02} & Huấn luyện MLP 3.000 mẫu, export \texttt{model.h} và suy luận TinyML 3 lớp & \textbf{T04, T05} & \texttt{ai\_training/} $\rightarrow$ Master YoloUNO \\
+\textbf{F02} & Huấn luyện MLP 3,000 mẫu, xuất \texttt{model.h} và suy luận TinyML 3 lớp & \textbf{T04, T05} & \texttt{ai\_training/} $\rightarrow$ Master YoloUNO \\
 \hline
-\textbf{F03} & Truyền tin không dây ESP-NOW Plug \& Play, ghép đôi NVS, Failsafe 45 s & \textbf{T06} & Master YoloUNO $\leftrightarrow$ Slave Nodes \\
+\textbf{F03} & Truyền tin không dây ESP-NOW plug-and-play, ghép đôi NVS, fail-safe $45\,\text{s}$ & \textbf{T06} & Master YoloUNO $\leftrightarrow$ Slave Nodes \\
 \hline
 \textbf{F04} & Webserver cục bộ Wi-Fi AP + Captive Portal điều khiển tại chỗ & \textbf{T07} & Master YoloUNO (\texttt{192.168.4.1}) \\
 \hline
-\textbf{F05} & PC Gateway Serial $\leftrightarrow$ MQTT, SQLite Buffer đồng bộ bù \& Đơn chủ quyền & \textbf{T08, T15} & PC IoT Gateway (\texttt{gateway\_service.py}) \\
+\textbf{F05} & PC Gateway Serial $\leftrightarrow$ MQTT, SQLite buffer đồng bộ bù \& đơn chủ quyền & \textbf{T08, T15} & PC IoT Gateway (\texttt{gateway\_service.py}) \\
 \hline
-\textbf{F06} & Gateway AI dự báo +60 phút, FastAPI Local UI, detect \& ghi sự kiện CSV & \textbf{T09, T10, N06} & PC Gateway (\texttt{gateway\_ai.py}, \texttt{web\_app.py}, \texttt{greenhouse\_db.py}) \\
+\textbf{F06} & Gateway AI dự báo 60 phút, FastAPI local UI, phát hiện \& ghi sự kiện CSV & \textbf{T09, T10, N06} & PC Gateway (\texttt{gateway\_ai.py}, \texttt{web\_app.py}, \texttt{greenhouse\_db.py}) \\
 \hline
 \textbf{F07} & CoreIOT Dashboard, RuleChain điều khiển tự động \& Notification vượt ngưỡng & \textbf{T11, T12, T13} & CoreIOT Cloud (\texttt{app.coreiot.io}) \\
 \hline
-\textbf{F08} & Cập nhật firmware OTA qua Wi-Fi \& Trợ lý nông học Google Gemini LLM & \textbf{T14, N01} & Master YoloUNO (\texttt{ArduinoOTA}) + Gemini REST API \\
+\textbf{F08} & Cập nhật firmware OTA qua Wi-Fi \& trợ lý nông học Google Gemini LLM & \textbf{T14, N01} & Master YoloUNO (\texttt{ArduinoOTA}) + Gemini REST API \\
 \hline
 \end{tabularx}
 \end{table}
@@ -275,9 +269,9 @@ Bảng~\ref{tab:feature_tech_map} ánh xạ tường minh toàn bộ 8 tính nă
 
 Ngoài các công nghệ chuẩn của môn học, hệ thống áp dụng các công nghệ bổ trợ hiện đại nhằm nâng cao độ ổn định và tốc độ phản hồi:
 \begin{itemize}
-    \item \textbf{FastAPI \& Pydantic (\texttt{gateway/web\_app.py}):} Framework Web ASGI hiệu năng cao cho Python \cite{fastapi_docs}, thay thế mô hình render lại toàn trang kiểu Streamlit cũ. FastAPI cung cấp REST API có kiểm tra lược đồ dữ liệu chặt chẽ, middleware \texttt{Cache-Control: no-cache} và kết hợp cơ chế \textit{burst polling} $200\,\text{ms}$ giúp trạng thái thiết bị trên trình duyệt đồng bộ gần như tức thời.
+    \item \textbf{FastAPI \& Pydantic (\texttt{gateway/web\_app.py}):} Framework web ASGI hiệu năng cao cho Python \cite{fastapi_docs}, thay thế mô hình render lại toàn trang kiểu Streamlit cũ. FastAPI cung cấp REST API có kiểm tra lược đồ dữ liệu chặt chẽ, middleware \texttt{Cache-Control: no-cache} và kết hợp cơ chế \textit{burst polling} $200\,\text{ms}$ giúp trạng thái thiết bị trên trình duyệt đồng bộ gần như tức thời.
     \item \textbf{SQLite chế độ WAL (\texttt{PRAGMA journal\_mode=WAL}):} Cho phép hai tiến trình độc lập (\texttt{gateway\_service.py} ghi liên tục telemetry/sự kiện và \texttt{web\_app.py} truy vấn phục vụ giao diện web) đọc--ghi đồng thời mà không gây khóa nghẽn cơ sở dữ liệu.
-    \item \textbf{Cơ chế Đơn chủ quyền điều khiển (\textit{Single Control Authority Arbiter}):} Ứng dụng nguyên tắc ISA-95 \cite{isa95} và mô hình đồng bộ trạng thái ThingsBoard \cite{tb_docs} để kết hợp an toàn giữa CoreIOT RuleChain khi trực tuyến và Edge Fallback khi mất Internet.
+    \item \textbf{Phân tách chủ quyền điều khiển tập trung đám mây (\textit{Cloud-Centric Single Control Authority}):} Ứng dụng nguyên tắc ISA-95 \cite{isa95} và mô hình đồng bộ trạng thái ThingsBoard \cite{tb_docs} (Client Attributes, Shared Attributes và Telemetry hai chiều) để tách bạch ranh giới: CoreIOT RuleChain giữ $100\%$ quyền tự động trong chế độ \texttt{AUTO}, còn PC Gateway chuyên trách cầu nối, AI dự báo và lưu đệm SQLite khi mất mạng.
 \end{itemize}
 
 \subsection{Danh sách thiết bị phần cứng}
@@ -292,21 +286,21 @@ Bảng~\ref{tab:hw_bom} thống kê đầy đủ các thiết bị và linh ki�
 \renewcommand{\arraystretch}{1.18}
 \begin{tabularx}{\textwidth}{|C{0.8cm}|L{4.3cm}|L{3.1cm}|C{0.9cm}|Y|}
 \hline
-\textbf{STT} & \textbf{Thiết bị / Linh kiện} & \textbf{Giao tiếp} & \textbf{SL} & \textbf{Vai trò trong hệ thống} \\
+\textbf{STT} & \textbf{Thiết bị / linh kiện} & \textbf{Giao tiếp} & \textbf{SL} & \textbf{Vai trò trong hệ thống} \\
 \hline
 1 & Bo mạch YoloUNO (ESP32-S3, $240\,\text{MHz}$, $8\,\text{MB}$ Flash) & Wi-Fi, ESP-NOW, USB-C CDC, I2C, UART & 2 & 01 Master Node (TinyML, Web AP, OTA, Bridge) và 01 Slave Node (hoặc dùng ESP32 DevKit). \\
 \hline
 2 & Cảm biến nhiệt độ--độ ẩm không khí DHT20 & I2C (\texttt{0x38}, SDA=11, SCL=12) & 1--2 & Thu thập nhiệt độ và độ ẩm không khí nội bộ nhà kính. \\
 \hline
-3 & Cảm biến nhiệt độ--độ ẩm không khí công nghiệp RS485 + Module UART--RS485 & Modbus RTU RS485 (UART2 TX=18, RX=21) & 1 & Cảm biến chuẩn công nghiệp chống ẩm, ưu tiên Modbus ID \texttt{0x04} (\texttt{T02}). \\
+3 & Cảm biến nhiệt độ--độ ẩm không khí công nghiệp RS485 + module UART--RS485 & Modbus RTU RS485 (UART2 TX=18, RX=21) & 1 & Cảm biến chuẩn công nghiệp chống ẩm, ưu tiên Modbus ID \texttt{0x04} (\texttt{T02}). \\
 \hline
-4 & Màn hình LCD 16x2 có mạch chuyển I2C & I2C (\texttt{0x21} / \texttt{0x27} / \texttt{0x3F}) & 1 & Hiển thị $T, RH$, VPD, nhãn TinyML và trạng thái thiết bị tại chỗ. \\
+4 & Màn hình LCD $16\times 2$ có mạch chuyển I2C & I2C (\texttt{0x21} / \texttt{0x27} / \texttt{0x3F}) & 1 & Hiển thị $T, RH$, VPD, nhãn TinyML và trạng thái thiết bị tại chỗ. \\
 \hline
 5 & Cảm biến độ ẩm đất điện dung & Analog ADC (\texttt{A0 / GPIO 1}) & 1 & Đo độ ẩm giá thể phục vụ quy tắc tưới tự động. \\
 \hline
-6 & Quạt mini 5V, Máy bơm mini 5V (USB Switch) và Đèn 4-LED RGB NeoPixel & Grove \texttt{D3--D4} (PWM), \texttt{D5--D6} (Digital), \texttt{D7} (WS2812B) & 1 bộ & Cơ cấu chấp hành thông gió, tưới ẩm và chiếu sáng quang hợp (hỗ trợ cả Master và Slave). \\
+6 & Quạt mini $5\,\text{V}$, máy bơm mini $5\,\text{V}$ (USB Switch) và đèn 4-LED RGB NeoPixel & Grove \texttt{D3--D4} (PWM), \texttt{D5--D6} (Digital), \texttt{D7} (WS2812B) & 1 bộ & Cơ cấu chấp hành thông gió, tưới ẩm và chiếu sáng quang hợp (hỗ trợ cả Master và Slave). \\
 \hline
-7 & Máy tính cá nhân (PC / Laptop) & USB-C, Wi-Fi Internet & 1 & Chạy PC IoT Gateway Python, SQLite Buffer, Gateway AI, FastAPI Dashboard và Gemini LLM. \\
+7 & Máy tính cá nhân (PC / laptop) & USB-C, Wi-Fi Internet & 1 & Chạy PC IoT Gateway Python, SQLite Buffer, Gateway AI, FastAPI Dashboard và Gemini LLM. \\
 \hline
 \end{tabularx}
 \end{table}

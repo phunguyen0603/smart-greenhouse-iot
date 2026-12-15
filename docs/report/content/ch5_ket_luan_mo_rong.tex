@@ -1,8 +1,8 @@
-\section{KẾT LUẬN VÀ HƯỚNG MỞ RỘNG}
+\section{Kết luận và hướng mở rộng}
 
 \subsection{Kết quả đạt được}
 
-Sau quá trình thiết kế, hiện thực và kiểm thử liên tục, nhóm đã hoàn thiện toàn bộ \textbf{8/8 nhóm tính năng đề xuất (\texttt{F01}--\texttt{F08})} (Bảng~\ref{tab:completion_summary}), đáp ứng trọn vẹn \textbf{13 yếu tố công nghệ cốt lõi} (\texttt{T02, T04--T15}, tổng $14{,}0$ điểm, đạt trần $8{,}0/8{,}0$) và \textbf{2 tính năng nâng cao} (\texttt{N01, N06}, tổng $2{,}0$ điểm, đạt trần $1{,}0/1{,}0$). Hệ thống vận hành trơn tru từ tầng cảm biến vật lý (I2C DHT20, Modbus RTU RS485, Analog Soil), tầng mạng không dây ESP-NOW Plug \& Play, tầng PC IoT Gateway (FastAPI + SQLite WAL + Single Control Authority + Offline Edge Fallback) đến nền tảng đám mây CoreIOT (Dashboard, RuleChain, Notification) và Trợ lý Nông học Google Gemini LLM.
+Sau quá trình thiết kế, hiện thực và kiểm thử liên tục, nhóm đã hoàn thiện toàn bộ \textbf{8/8 nhóm tính năng đề xuất (\texttt{F01}--\texttt{F08})} (Bảng~\ref{tab:completion_summary}), đáp ứng trọn vẹn \textbf{13 yếu tố công nghệ cốt lõi} (\texttt{T02, T04--T15}, tổng $14.0$ điểm, đạt trần $8.0/8.0$) và \textbf{2 tính năng nâng cao} (\texttt{N01, N06}, tổng $2.0$ điểm, đạt trần $1.0/1.0$). Hệ thống vận hành ổn định từ tầng cảm biến vật lý (I2C DHT20, Modbus RTU RS485, analog soil), tầng mạng không dây ESP-NOW plug-and-play, tầng PC IoT Gateway (FastAPI + SQLite WAL + phân quyền \texttt{MANUAL}/\texttt{AUTO\_CLOUD}) đến nền tảng đám mây CoreIOT (Dashboard, RuleChain giữ $100\%$ quyền tự động, Notification) và trợ lý nông học Google Gemini LLM.
 
 \begin{table}[H]
 \centering
@@ -16,19 +16,19 @@ Sau quá trình thiết kế, hiện thực và kiểm thử liên tục, nhóm 
 \hline
 \textbf{F01} & Đọc DHT20 I2C, Modbus RS485 (ID \texttt{0x04}), độ ẩm đất, lọc Median-5 + EMA \& LCD & \texttt{T02} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F02} & Pipeline sinh dữ liệu 3.000 mẫu, huấn luyện MLP, xuất \texttt{model.h} \& suy luận TinyML & \texttt{T04, T05} & \textbf{Hoàn thành} \\
+\textbf{F02} & Pipeline sinh dữ liệu 3,000 mẫu, huấn luyện MLP ($98.83\%$), xuất \texttt{model.h} \& suy luận TinyML & \texttt{T04, T05} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F03} & Mạng ESP-NOW Plug \& Play, ghép đôi NVS + PMK/LMK, Heartbeat 3 s, Failsafe 45 s & \texttt{T06} & \textbf{Hoàn thành} \\
+\textbf{F03} & Mạng ESP-NOW plug-and-play, ghép đôi NVS + PMK/LMK, Heartbeat $3\,\text{s}$, fail-safe $45\,\text{s}$ & \texttt{T06} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F04} & Webserver cục bộ Wi-Fi AP (\texttt{192.168.4.1}) + Captive Portal điều khiển offline & \texttt{T07} & \textbf{Hoàn thành} \\
+\textbf{F04} & Webserver cục bộ Wi-Fi AP (\texttt{192.168.4.1}) + Captive Portal điều khiển ngoại tuyến & \texttt{T07} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F05} & PC IoT Gateway Serial $\leftrightarrow$ MQTT, SQLite Offline Buffer \& Single Control Authority & \texttt{T08, T15} & \textbf{Hoàn thành} \\
+\textbf{F05} & PC IoT Gateway Serial $\leftrightarrow$ MQTT, SQLite offline buffer \& Single Control Authority & \texttt{T08, T15} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F06} & Gateway AI dự báo +60p, FastAPI Local Dashboard 5 Tab, detect \& xuất CSV sự kiện & \texttt{T09, T10, N06} & \textbf{Hoàn thành} \\
+\textbf{F06} & Gateway AI dự báo 60 phút, FastAPI local dashboard 5 tab, phát hiện \& xuất CSV sự kiện & \texttt{T09, T10, N06} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F07} & CoreIOT Dashboard Public, RuleChain chủ quyền \texttt{AUTO\_CLOUD} \& Notification & \texttt{T11, T12, T13} & \textbf{Hoàn thành} \\
+\textbf{F07} & CoreIOT dashboard public, RuleChain chủ quyền \texttt{AUTO\_CLOUD} \& Notification & \texttt{T11, T12, T13} & \textbf{Hoàn thành} \\
 \hline
-\textbf{F08} & Cập nhật firmware không dây ArduinoOTA \& Trợ lý Nông học Google Gemini LLM & \texttt{T14, N01} & \textbf{Hoàn thành} \\
+\textbf{F08} & Cập nhật firmware không dây ArduinoOTA \& trợ lý nông học Google Gemini LLM & \texttt{T14, N01} & \textbf{Hoàn thành} \\
 \hline
 \end{tabularx}
 \end{table}
@@ -37,18 +37,18 @@ Sau quá trình thiết kế, hiện thực và kiểm thử liên tục, nhóm 
 
 Nhóm đánh giá trung thực bốn hạn chế kỹ thuật còn tồn tại trong phạm vi đồ án hiện tại:
 \begin{enumerate}
-    \item \textbf{Dữ liệu huấn luyện TinyML còn mang tính tổng hợp:} Tập 3.000 mẫu giúp kiểm chứng pipeline TFLite Micro hoạt động chính xác về mặt toán học nhưng chưa phản ánh đầy đủ độ trễ nhiệt, hiệu ứng bóng râm và sai số trôi cảm biến thực tế trong nhà kính dài ngày.
-    \item \textbf{Mô hình dự báo 60 phút nhạy với biến động ngắn hạn:} Thuật toán hồi quy tuyến tính bậc nhất trong \texttt{gateway\_ai.py} tính trên 60 mẫu gần nhất ($\approx 2$ phút với chu kỳ $2\,\text{s}$) nên khi có tác động nhiệt đột ngột trong thời gian ngắn, đường ngoại suy thẳng $+60$ phút có thể chạm biên kẹp ($10^\circ\text{C}$ hoặc $50^\circ\text{C}$).
+    \item \textbf{Dữ liệu huấn luyện TinyML còn mang tính tổng hợp:} Tập 3,000 mẫu có hiệu chuẩn nhiễu cảm biến DHT20 giúp kiểm chứng pipeline TFLite Micro hoạt động chặt chẽ và đạt độ chính xác $98.83\%$ trên tập kiểm thử độc lập, nhưng vẫn chưa phản ánh đầy đủ độ trễ nhiệt, hiệu ứng bóng râm và sai số trôi cảm biến thực tế trong nhà kính dài ngày.
+    \item \textbf{Mô hình dự báo 60 phút nhạy với biến động ngắn hạn:} Thuật toán hồi quy tuyến tính bậc nhất trong \texttt{gateway\_ai.py} tính trên 60 mẫu gần nhất ($\approx 2$ phút với chu kỳ $2\,\text{s}$) nên khi có tác động nhiệt đột ngột trong thời gian ngắn, đường ngoại suy thẳng $60$ phút có thể chạm biên giới hạn ($10\,^\circ\text{C}$ hoặc $50\,^\circ\text{C}$).
     \item \textbf{Phạm vi cập nhật OTA trong mạng LAN:} Dịch vụ \texttt{ArduinoOTA} hiện yêu cầu máy nạp và ESP32-S3 nằm cùng mạng Wi-Fi cục bộ, chưa hỗ trợ tải gói firmware từ xa qua Internet bằng CoreIOT MQTT OTA Repository.
-    \item \textbf{Quy mô nguồn và phần cứng phòng thí nghiệm:} Hệ thống sử dụng nguồn USB/5V DC (và nguồn 12V cho cảm biến RS485), chưa thiết kế hộp bảo vệ chống nước IP65, mạch cách ly tải 220V AC công suất lớn hay hệ thống pin mặt trời độc lập ngoài thực địa.
+    \item \textbf{Quy mô nguồn và phần cứng phòng thí nghiệm:} Hệ thống sử dụng nguồn USB/$5\,\text{V}$ DC (và nguồn $12\,\text{V}$ cho cảm biến RS485), chưa thiết kế hộp bảo vệ chống nước IP65, mạch cách ly tải $220\,\text{V}$ AC công suất lớn hay hệ thống pin mặt trời độc lập ngoài thực địa.
 \end{enumerate}
 
 \subsection{Hướng mở rộng}
 
 Từ nền tảng kiến trúc mô-đun hiện có, hệ thống có thể phát triển theo bốn hướng khả thi sau:
 \begin{enumerate}
-    \item \textbf{Huấn luyện TinyML trên dữ liệu thực địa \& lượng tử hóa toàn phần INT8:} Thu thập chuỗi dữ liệu thật tối thiểu 2--4 tuần tại nhà màng nông nghiệp để tinh chỉnh mô hình TinyML, áp dụng lượng tử hóa đầy đủ INT8 kèm \texttt{MicroMutableOpResolver} chuyên biệt để giảm thêm RAM/Flash và đo lường tỉ lệ báo nhầm/bỏ sót thực tế.
+    \item \textbf{Huấn luyện TinyML trên dữ liệu thực địa \& lượng tử hóa toàn phần INT8:} Thu thập chuỗi dữ liệu thật tối thiểu 2--4 tuần tại nhà màng nông nghiệp để \textit{fine-tune} mô hình TinyML, áp dụng lượng tử hóa đầy đủ INT8 kèm \texttt{MicroMutableOpResolver} chuyên biệt để giảm thêm RAM/Flash và đo lường tỉ lệ báo nhầm/bỏ sót thực tế.
     \item \textbf{Nâng cấp thuật toán dự báo Gateway AI:} Chuyển đổi cửa sổ dự báo sang lấy mẫu tổng hợp theo phút (15--60 phút lịch sử) kết hợp hồi quy suy giảm theo thời gian (\textit{damped trend}) hoặc mạng LSTM nhẹ để dự báo chính xác biến thiên vi khí hậu theo chu kỳ ngày--đêm.
     \item \textbf{Mở rộng OTA qua CoreIOT Cloud và truyền thông tầm xa:} Nâng cấp từ \texttt{ArduinoOTA} sang cơ chế \textbf{CoreIOT MQTT/HTTP OTA} có xác thực mã băm SHA-256 và phân vùng dual-bank tự rollback; bổ sung nhánh cảm biến LoRa/LoRaWAN cho các khu canh tác rộng hàng hecta vượt ngoài tầm phủ ESP-NOW.
-    \item \textbf{Công nghiệp hóa phần cứng \& tích hợp đa cảm biến RS485:} Tích hợp đầy đủ cảm biến đất 7-in-1 (NPK, EC, pH) trên cùng bus Modbus RS485 đa địa chỉ, bổ sung mạch cách ly quang điều khiển van điện từ 24V/220V, vỏ chống bụi ẩm IP65 và hệ thống năng lượng mặt trời cho các Slave Node.
+    \item \textbf{Công nghiệp hóa phần cứng \& tích hợp đa cảm biến RS485:} Tích hợp đầy đủ cảm biến đất 7-in-1 (NPK, EC, pH) trên cùng bus Modbus RS485 đa địa chỉ, bổ sung mạch cách ly quang điều khiển van điện từ $24\,\text{V}/220\,\text{V}$, vỏ chống bụi ẩm IP65 và hệ thống năng lượng mặt trời cho các Slave Node.
 \end{enumerate}

@@ -84,7 +84,7 @@
             <button type="button" id="ctrl-mode-manual" class="seg-btn active" data-mode="MANUAL">THỦ CÔNG</button>
             <button type="button" id="ctrl-mode-auto" class="seg-btn" data-mode="AUTO">TỰ ĐỘNG</button>
           </div>
-          <span id="ctrl-authority-pill" class="pill pill-muted" title="Chủ quyền điều khiển tự động hiện hành (Single Control Authority)">Chủ quyền: Thủ công</span>
+          <span id="ctrl-authority-pill" class="pill pill-muted" title="Chủ quyền điều khiển hiện hành (Thủ công hoặc 100% CoreIOT RuleChain)">Chủ quyền: Thủ công</span>
         </div>
       </div>
 
@@ -361,7 +361,7 @@
       <div class="section-header" style="margin-top:0;">
         <div>
           <h2 class="section-title">Quy tắc Tưới tự động</h2>
-          <p class="section-subtitle">Cài đặt ngưỡng độ ẩm đất hoặc lịch hẹn giờ (đồng bộ ngưỡng lên CoreIOT khi Online; Gateway tự động chạy dự phòng tại biên khi mất kết nối CoreIOT > 15s ở chế độ AUTO).</p>
+          <p class="section-subtitle">Cài đặt ngưỡng độ ẩm đất hoặc lịch hẹn giờ (lưu cấu hình &amp; đồng bộ ngưỡng <span class="mono">soil_low_threshold</span> lên CoreIOT; mọi điều khiển tự động ở chế độ AUTO do CoreIOT RuleChain đảm nhận 100%).</p>
         </div>
         <div class="toolbar-group">
           <span class="pill pill-ok">Đang bật: <strong id="irr-enabled-cnt" class="mono">0/0</strong></span>
@@ -653,6 +653,6 @@
   <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
 
   <script src="/static/charts.js?v=5"></script>
-  <script src="/static/app.js?v=5"></script>
+  <script src="/static/app.js?v=6"></script>
 </body>
 </html>

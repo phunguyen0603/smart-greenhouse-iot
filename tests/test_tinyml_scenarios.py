@@ -37,7 +37,7 @@ def run_scenarios():
     stds = np.array(meta["scaler_stds"], dtype=np.float32)
 
     class_names = ["OPTIMAL (Tối ưu)", "HEAT_STRESS_DRY (Sốc nhiệt / Khô hạn)", "DISEASE_MOLD_RISK (Nguy cơ nấm mốc / Đọng sương)"]
-    led_colors = ["Xanh lá (GREEN)", "Màu cam (ORANGE)", "Tím/Hồng (MAGENTA)"]
+    lcd_tags = ["OPT (Tối ưu)", "DRY (Sốc nhiệt / Khô hạn)", "MLD (Nguy cơ nấm mốc / Đọng sương)"]
     actions = [
         "Vi khí hậu lý tưởng cho cây quang hợp. Duy trì thông gió định kỳ.",
         "Cây đóng khí khổng, nguy cơ cháy chóp lá! Kích hoạt phun sương bù ẩm và hạ nhiệt.",
@@ -80,7 +80,7 @@ def run_scenarios():
         print(f"    * Vector chuẩn hoá (z-score): [{scaled_vals[0]:.2f}, {scaled_vals[1]:.2f}, {scaled_vals[2]:.2f}, {scaled_vals[3]:.2f}]")
         print(f"    * Xác suất đầu ra mô hình: OPTIMAL={probs[0]*100:.1f}% | DRY={probs[1]*100:.1f}% | MOLD={probs[2]*100:.1f}%")
         print(f"    * Trạng thái kết luận AI:   ==> [{class_names[pred_class]}] (Độ tin cậy: {probs[pred_class]*100:.1f}%)")
-        print(f"    * Phản ứng phần cứng ESP32: Đèn NeoPixel chuyển {led_colors[pred_class]}")
+        print(f"    * Hiển thị LCD & Telemetry: LCD 16x2 {lcd_tags[pred_class]}")
         print(f"    * Đề xuất hành động:        {actions[pred_class]}")
 
     print("\n" + "=" * 65)

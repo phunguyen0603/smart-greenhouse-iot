@@ -4,12 +4,45 @@
 #include "DHT20.h"
 #include "LiquidCrystal_I2C.h"
 #include "global.h"
+#include "espnow_transport.h"
+
+/** Resolve air temp & humidity from an online paired ESP-NOW Slave (when Master has no air sensor). */
+static bool resolve_slave_climate_fallback(float &out_temp, float &out_humi) {
+    uint32_t now_ms = millis();
+    int count = (glob_slave_count > MAX_SLAVES) ? MAX_SLAVES : glob_slave_count;
+    for (int i = 0; i < count; i++) {
+        const SlaveNodeInfo &s = glob_slaves[i];
+        if (!s.is_paired || s.last_seen_ms == 0 || (now_ms - s.last_seen_ms) > 30000) {
+            continue;
+        }
+        bool s_has_dht = ((s.caps_mask & CAP_DHT20) != 0) &&
+                         s.temp >= 5.0f && s.temp < 65.0f &&
+                         s.humi >= 5.0f && s.humi <= 100.0f;
+        if (s_has_dht) {
+            out_temp = s.temp;
+            out_humi = s.humi;
+            return true;
+        }
+        bool rs_air_like = (s.rs485_type == RS485_AIR_TH) ||
+                           (s.rs485_type == RS485_SOIL_2IN1 &&
+                            (s.caps_mask & CAP_DHT20) == 0 &&
+                            s.rs485_ec <= 0.0f && s.rs485_ph <= 0.1f &&
+                            s.rs485_n == 0 && s.rs485_p == 0 && s.rs485_k == 0);
+        if (((s.caps_mask & CAP_RS485) != 0) && rs_air_like &&
+            s.rs485_temp >= 5.0f && s.rs485_temp < 65.0f &&
+            s.rs485_moist >= 5.0f && s.rs485_moist <= 100.0f) {
+            out_temp = s.rs485_temp;
+            out_humi = s.rs485_moist;
+            return true;
+        }
+    }
+    return false;
+}
 
 static DHT20 dht20(&Wire);
 static bool dht20_initialized = false;
 static LiquidCrystal_I2C *lcd_ptr = nullptr;
 static uint8_t detected_lcd_addr = 0;
-static Adafruit_NeoPixel pixel(LED_COUNT, NEO_PIN, NEO_GRB + NEO_KHZ800);
 static RS485Sensor master_rs485;
 static ExtI2CSensors master_ext_i2c;
 static Adafruit_NeoPixel grow_light(GROW_LIGHT_COUNT, GROW_LIGHT_PIN, NEO_GRB + NEO_KHZ800);
@@ -162,11 +195,6 @@ void setup_sensor_lcd() {
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
     Wire.setClock(100000);
     Wire.setTimeOut(1500);
-
-    pixel.begin();
-    pixel.setBrightness(40);
-    pixel.setPixelColor(0, pixel.Color(0, 0, 50)); // Blue while booting
-    pixel.show();
 
     light_was_detected_boot = probe_digital_module_present(GROW_LIGHT_PIN);
     grow_light.begin();
@@ -360,19 +388,37 @@ void sensor_lcd_task(void *pvParameters) {
             caps |= CAP_GROW_LIGHT;
         }
 
-        bool has_rs_air = rs.detected && (rs.type == RS485_AIR_TH) && rs.temp > -30.0f && rs.moist >= 5.0f;
-        bool has_air = (has_dht && cur_temp >= 5.0f) || has_rs_air;
-        float out_temp = (has_dht && cur_temp >= 5.0f) ? cur_temp : (has_rs_air ? rs.temp : 0.0f);
-        float out_humi = (has_dht && cur_temp >= 5.0f) ? cur_humi : (has_rs_air ? rs.moist : 0.0f);
-        float out_vpd  = has_air ? ((has_dht && cur_temp >= 5.0f) ? cur_vpd : calculate_vpd(out_temp, out_humi)) : 0.0f;
+        // Resolve air climate: 1) Master DHT20 -> 2) Master RS485 Air -> 3) Online paired Slave fallback
+        // (Does NOT set CAP_DHT20/CAP_RS485 on glob_master_caps so Master avoids fake sensor attribution.)
+        float out_temp = 0.0f;
+        float out_humi = 0.0f;
+        bool has_air = false;
+        if (has_dht && cur_temp >= 5.0f && cur_humi >= 5.0f) {
+            out_temp = cur_temp;
+            out_humi = cur_humi;
+            has_air = true;
+        } else if (rs.detected && rs.type == RS485_AIR_TH && rs.temp >= 5.0f && rs.moist >= 5.0f) {
+            out_temp = rs.temp;
+            out_humi = rs.moist;
+            has_air = true;
+        } else {
+            has_air = resolve_slave_climate_fallback(out_temp, out_humi);
+        }
+        float out_vpd = has_air ? ((has_dht && cur_temp >= 5.0f) ? cur_vpd : calculate_vpd(out_temp, out_humi)) : 0.0f;
 
         // 5. Publish telemetry & capabilities safely under FreeRTOS Mutex
+        static bool has_prev_air = false;
         if (glob_data_mutex && xSemaphoreTake(glob_data_mutex, pdMS_TO_TICKS(50)) == pdTRUE) {
             glob_master_caps = caps;
             glob_soil_moisture = cur_soil;
             glob_lux = ext.has_light ? ext.lux : 0.0f;
             glob_co2 = ext.has_co2 ? ext.co2_ppm : 0.0f;
             if (has_air) {
+                if (!has_prev_air) {
+                    prev_temp = out_temp;
+                    prev_humi = out_humi;
+                    has_prev_air = true;
+                }
                 glob_delta_temp = out_temp - prev_temp;
                 glob_delta_humi = out_humi - prev_humi;
                 glob_temperature = out_temp;
@@ -381,6 +427,9 @@ void sensor_lcd_task(void *pvParameters) {
                 prev_temp = out_temp;
                 prev_humi = out_humi;
             } else {
+                has_prev_air = false;
+                glob_delta_temp = 0.0f;
+                glob_delta_humi = 0.0f;
                 glob_temperature = 0.0f;
                 glob_humidity = 0.0f;
                 glob_vpd = 0.0f;
@@ -390,19 +439,7 @@ void sensor_lcd_task(void *pvParameters) {
             xSemaphoreGive(glob_data_mutex);
         }
 
-        // 6. Update NeoPixel Color based on TinyML classification
-        if (!has_air) {
-            pixel.setPixelColor(0, pixel.Color(0, 20, 40)); // Idle cyan if no climate sensor
-        } else if (cur_ai_state == STATE_OPTIMAL) {
-            pixel.setPixelColor(0, pixel.Color(0, 50, 0));
-        } else if (cur_ai_state == STATE_HEAT_STRESS_DRY) {
-            pixel.setPixelColor(0, pixel.Color(60, 20, 0));
-        } else {
-            pixel.setPixelColor(0, pixel.Color(50, 0, 50));
-        }
-        pixel.show();
-
-        // 7. Update LCD 16x2 Display if detected
+        // 6. Update LCD 16x2 Display if detected
         if ((caps & CAP_LCD) && lcd_ptr != nullptr) {
             if (lcd_on_now) lcd_ptr->backlight();
             else lcd_ptr->noBacklight();

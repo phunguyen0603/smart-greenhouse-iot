@@ -12,8 +12,6 @@
 
 // Pin definitions on YoloUNO (ESP32-S3)
 #define LED_PIN         48
-#define NEO_PIN         45
-#define LED_COUNT       1
 #define I2C_SDA_PIN     11
 #define I2C_SCL_PIN     12
 #define LCD_I2C_ADDR    33  // 0x21 as in LAB 3 Support Files

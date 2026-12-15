@@ -88,9 +88,11 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
         </div>
         <h4 style="margin:0 0 8px; color:#444; font-size:13px;" id="masterCtrlHeader">ĐIỀU KHIỂN TẠI CHỖ (MASTER NODE):</h4>
         <div class="actuators">
-          <button class="btn btn-off" id="masterFanBtn" onclick="toggleMaster('fan')">QUẠT: OFF</button>
-          <button class="btn btn-off" id="masterPumpBtn" onclick="toggleMaster('pump')">BƠM: OFF</button>
+          <button class="btn btn-off" id="masterFanBtn" style="display:none;" onclick="toggleMaster('fan')">QUẠT PWM: 0%</button>
+          <button class="btn btn-off" id="masterPumpBtn" style="display:none;" onclick="toggleMaster('pump')">BƠM: 0 (OFF)</button>
+          <button class="btn btn-off" id="masterLightBtn" style="display:none;" onclick="toggleMaster('light')">ĐÈN RGB: 0 (OFF)</button>
           <button class="btn btn-off" id="masterLcdBtn" style="display:none;" onclick="toggleMaster('lcd')">LCD: ON</button>
+          <div id="masterNoActuators" style="display:none; font-size:12px; color:#888;">Chưa phát hiện cơ cấu chấp hành nào đang cắm trên Master.</div>
         </div>
       </div>
 
@@ -182,21 +184,24 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
         const d = await res.json();
         const caps = (typeof d.caps === 'number') ? d.caps : 0;
         const hasDht = (caps & 1) !== 0;
+        const hasAir = hasDht || (typeof d.temp === 'number' && typeof d.humi === 'number' && d.temp >= 5 && d.humi >= 5);
         const hasLcd = (caps & 2) !== 0;
         const hasFan = (caps & 4) !== 0;
         const hasPump = (caps & 8) !== 0;
         const hasSoil = (caps & 16) !== 0;
+        const hasGrowLight = (caps & 256) !== 0;
 
-        document.getElementById('temp').innerText = hasDht ? d.temp.toFixed(1) : '--';
-        document.getElementById('humi').innerText = hasDht ? d.humi.toFixed(1) : '--';
-        document.getElementById('vpd').innerText = hasDht ? d.vpd.toFixed(2) : '--';
-        document.getElementById('time').innerText = hasDht ? d.infer_us : '--';
+        document.getElementById('temp').innerText = hasAir ? d.temp.toFixed(1) : '--';
+        document.getElementById('humi').innerText = hasAir ? d.humi.toFixed(1) : '--';
+        document.getElementById('vpd').innerText = hasAir ? d.vpd.toFixed(2) : '--';
+        document.getElementById('time').innerText = hasAir ? d.infer_us : '--';
         const box = document.getElementById('aiBox');
-        if (hasDht) {
-          box.innerText = "TinyML State: " + d.state_str + " (" + (d.conf * 100).toFixed(0) + "%)";
+        if (hasAir) {
+          const srcTag = hasDht ? "" : " (RS485/Slave)";
+          box.innerText = "TinyML State: " + d.state_str + " (" + (d.conf * 100).toFixed(0) + "%)" + srcTag;
           box.className = "ai-box " + (d.state == 0 ? "ai-optimal" : (d.state == 1 ? "ai-heat" : "ai-mold"));
         } else {
-          box.innerText = "DHT20 chưa kết nối trên Master (Chờ cảm biến)";
+          box.innerText = "Chưa có cảm biến nhiệt/ẩm (Master & Slave)";
           box.className = "ai-box ai-mold";
         }
 
@@ -213,13 +218,32 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
         document.getElementById('masterRs485Box').innerHTML = renderRs485Box(d.rs485, true);
 
         const fBtn = document.getElementById('masterFanBtn');
-        const fSpd = (typeof d.fan_speed === 'number') ? d.fan_speed : (d.fan ? 100 : 0);
-        fBtn.innerText = (hasFan ? "QUẠT PWM: " : "QUẠT MESH: ") + (d.fan ? fSpd + "%" : "0%");
-        fBtn.className = "btn " + (d.fan ? "btn-on" : "btn-off");
+        if (hasFan || d.fan) {
+          fBtn.style.display = 'inline-block';
+          const fSpd = (typeof d.fan_speed === 'number') ? d.fan_speed : (d.fan ? 100 : 0);
+          fBtn.innerText = "QUẠT PWM: " + (d.fan ? fSpd + "%" : "0%");
+          fBtn.className = "btn " + (d.fan ? "btn-on" : "btn-off");
+        } else {
+          fBtn.style.display = 'none';
+        }
 
         const pBtn = document.getElementById('masterPumpBtn');
-        pBtn.innerText = (hasPump ? "BƠM: " : "BƠM MESH: ") + (d.pump ? "1 (ON)" : "0 (OFF)");
-        pBtn.className = "btn " + (d.pump ? "btn-on" : "btn-off");
+        if (hasPump || d.pump) {
+          pBtn.style.display = 'inline-block';
+          pBtn.innerText = "BƠM: " + (d.pump ? "1 (ON)" : "0 (OFF)");
+          pBtn.className = "btn " + (d.pump ? "btn-on" : "btn-off");
+        } else {
+          pBtn.style.display = 'none';
+        }
+
+        const lgBtn = document.getElementById('masterLightBtn');
+        if (hasGrowLight || d.light) {
+          lgBtn.style.display = 'inline-block';
+          lgBtn.innerText = "ĐÈN RGB: " + (d.light ? "1 (ON)" : "0 (OFF)");
+          lgBtn.className = "btn " + (d.light ? "btn-on" : "btn-off");
+        } else {
+          lgBtn.style.display = 'none';
+        }
 
         const lBtn = document.getElementById('masterLcdBtn');
         if (hasLcd) {
@@ -229,6 +253,9 @@ static const char HTML_INDEX[] PROGMEM = R"rawliteral(
         } else {
           lBtn.style.display = 'none';
         }
+
+        const noAct = document.getElementById('masterNoActuators');
+        noAct.style.display = (hasFan || d.fan || hasPump || d.pump || hasGrowLight || d.light || hasLcd) ? 'none' : 'block';
       } catch(e) {}
     }
 

@@ -174,7 +174,7 @@
         method: "POST",
         body: JSON.stringify({ mode }),
       });
-      showToast(mode === "AUTO" ? "Đã bật chế độ TỰ ĐỘNG (CoreIOT RuleChain chính · Dự phòng biên khi mất mạng)." : "Đã chuyển sang chế độ THỦ CÔNG (Người vận hành làm chủ).");
+      showToast(mode === "AUTO" ? "Đã bật chế độ TỰ ĐỘNG (100% do CoreIOT RuleChain điều khiển)." : "Đã chuyển sang chế độ THỦ CÔNG (Người vận hành làm chủ).");
       await refreshSnapshot(true);
     } catch (err) {
       showToast(err.message, "danger");
@@ -259,6 +259,7 @@
 
     const isAuto = prefs.control_mode === "AUTO";
     const authority = (snap.connection && snap.connection.control_authority) || (isAuto ? "AUTO_CLOUD" : "MANUAL");
+    const mqttOnline = Boolean(snap.connection && snap.connection.mqtt_connected);
     $("ctrl-mode-manual").classList.toggle("active", !isAuto);
     $("ctrl-mode-auto").classList.toggle("active", isAuto);
     $("ctrl-mode-manual").disabled = Boolean(prefs.demo_mode);
@@ -266,12 +267,14 @@
 
     const authPill = $("ctrl-authority-pill");
     if (authPill) {
-      if (authority === "AUTO_EDGE_FALLBACK") {
-        authPill.className = "pill pill-warn";
-        authPill.textContent = "Chủ quyền: Dự phòng Biên (Offline)";
-      } else if (authority === "AUTO_CLOUD") {
-        authPill.className = "pill pill-info";
-        authPill.textContent = "Chủ quyền: CoreIOT RuleChain";
+      if (authority === "AUTO_CLOUD") {
+        if (!prefs.demo_mode && !mqttOnline) {
+          authPill.className = "pill pill-warn";
+          authPill.textContent = "Chủ quyền: CoreIOT RuleChain (Mất mạng)";
+        } else {
+          authPill.className = "pill pill-info";
+          authPill.textContent = "Chủ quyền: CoreIOT RuleChain";
+        }
       } else {
         authPill.className = "pill pill-muted";
         authPill.textContent = "Chủ quyền: Thủ công";
@@ -349,7 +352,7 @@
     return { isAir, label, hasEcPh, hasNpk };
   }
 
-  function renderDeviceControlCard(node, isMaster, demoMode, isAuto) {
+  function renderDeviceControlCard(node, isMaster, demoMode, isAuto, isSim = false) {
     const caps = new Set(node.caps_list || []);
     const online = Boolean(node.online);
     const lockAct = demoMode || isAuto || (!isMaster && !online);
@@ -357,17 +360,13 @@
     const nodeKey = isMaster ? "Master-YoloUNO" : node.mac;
     const showAllPorts = Boolean(state.expandedControlNodes[nodeKey]);
 
-    const hasFan = isMaster
-      ? caps.has("fan") || node.caps_mask === 0 || showAllPorts
-      : caps.has("fan") || Boolean(node.fan_state) || showAllPorts;
-    const hasPump = isMaster
-      ? caps.has("pump") || node.caps_mask === 0 || showAllPorts
-      : caps.has("pump") || Boolean(node.pump_state) || showAllPorts;
-    const hasLight = isMaster || online || caps.has("grow_light") || Boolean(node.light_state) || showAllPorts;
+    const simMasterFallback = isMaster && isSim && node.caps_mask === 0;
+    const hasFan = caps.has("fan") || Boolean(node.fan_state) || simMasterFallback || showAllPorts;
+    const hasPump = caps.has("pump") || Boolean(node.pump_state) || simMasterFallback || showAllPorts;
+    const hasLight = caps.has("grow_light") || Boolean(node.light_state) || simMasterFallback || showAllPorts;
     const hasLcd = caps.has("lcd");
-    const missingOptionalPorts = isMaster
-      ? !caps.has("fan") || !caps.has("pump")
-      : online && (!caps.has("fan") || !caps.has("pump"));
+    const missingOptionalPorts =
+      online && (!caps.has("fan") || !caps.has("pump") || !caps.has("grow_light"));
     const portToggleBtn =
       missingOptionalPorts || showAllPorts
         ? `<button type="button" class="btn btn-sm" data-toggle-ports="${esc(nodeKey)}">${showAllPorts ? "Thu gọn cổng" : "Hiện đủ cổng D3/D5/D7"}</button>`
@@ -379,7 +378,7 @@
         ? state.sliderValues[sliderKey]
         : Number(node.fan_speed ?? (node.fan_state ? 100 : 0));
 
-    const capLabels = (node.caps_list || []).join(", ") || (isMaster ? "Mặc định" : "Cơ bản");
+    const capLabels = (node.caps_list || []).join(", ") || (isSim ? "Mô phỏng" : "Chưa phát hiện ngoại vi");
     const metricBits = [];
     if (typeof node.temp === "number") metricBits.push(`${node.temp.toFixed(1)}°C`);
     if (typeof node.humi === "number") metricBits.push(`${node.humi.toFixed(1)}%RH`);
@@ -478,17 +477,18 @@
   function renderOverviewControls(snap) {
     const prefs = snap.preferences || {};
     const demoMode = Boolean(prefs.demo_mode);
+    const isSim = !demoMode && Boolean(snap.connection && snap.connection.mode === "SIMULATION");
     const isAuto = prefs.control_mode === "AUTO";
-    const authority = (snap.connection && snap.connection.control_authority) || (isAuto ? "AUTO_CLOUD" : "MANUAL");
+    const mqttOnline = Boolean(snap.connection && snap.connection.mqtt_connected);
     const slaves = snap.slaves || [];
     const activeZoneId = snap.active_zone ? snap.active_zone.zone_id : prefs.active_zone;
 
     $("ov-ctrl-hint").textContent = demoMode
       ? "Chế độ Demo đang bật — các nút điều khiển phần cứng tạm khóa để bảo vệ thiết bị."
-      : authority === "AUTO_EDGE_FALLBACK"
-      ? "Mất kết nối CoreIOT > 15s — Gateway đang tạm giữ quyền dự phòng tại biên (TinyML & quy tắc tưới) để bảo vệ cây. Chuyển sang THỦ CÔNG để điều khiển tay."
+      : isAuto && !mqttOnline
+      ? "Chế độ TỰ ĐỘNG (100% CoreIOT RuleChain) — đang mất kết nối CoreIOT nên tự động hóa tạm dừng (Gateway đang lưu đệm SQLite T15). Chuyển sang THỦ CÔNG nếu cần điều khiển trực tiếp tại chỗ."
       : isAuto
-      ? "Chế độ TỰ ĐỘNG (Cloud) — CoreIOT RuleChain đang nắm quyền điều phối quạt & bơm (Gateway không can thiệp chồng lệnh). Chuyển sang THỦ CÔNG để điều khiển tay."
+      ? "Chế độ TỰ ĐỘNG — CoreIOT RuleChain đảm nhận 100% điều khiển quạt & bơm (Gateway không chạy logic tự động cục bộ). Chuyển sang THỦ CÔNG để điều khiển tay."
       : "Chế độ THỦ CÔNG đang bật — bạn có toàn quyền bật/tắt Master và từng ESP-NOW Slave trên cả Local Dashboard và CoreIOT.";
 
     const zoneSlaves =
@@ -499,6 +499,7 @@
 
     const sig = JSON.stringify({
       demoMode,
+      isSim,
       isAuto,
       master: snap.master,
       slaves: displaySlaves,
@@ -508,9 +509,9 @@
     const grid = $("device-controls-grid");
     if (!state.activeSliderKey && sig !== state.lastControlSig) {
       state.lastControlSig = sig;
-      let html = renderDeviceControlCard(snap.master || {}, true, demoMode, isAuto);
+      let html = renderDeviceControlCard(snap.master || {}, true, demoMode, isAuto, isSim);
       displaySlaves.forEach((s) => {
-        html += renderDeviceControlCard(s, false, demoMode, isAuto);
+        html += renderDeviceControlCard(s, false, demoMode, isAuto, isSim);
       });
       grid.innerHTML = html;
     }

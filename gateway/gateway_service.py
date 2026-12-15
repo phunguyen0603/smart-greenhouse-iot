@@ -44,7 +44,6 @@ GATEWAY_SYNC_ENABLED = bool(GW_SYNC_CFG.get("enabled", False))
 SUB_DEVICE_NAME = GW_SYNC_CFG.get("sub_device_name", "YoloUNO_Node1")
 MASTER_NODE_ID = "MASTER-ZONE-A"
 BUFFER_DB_PATH = os.path.join(BASE_DIR, GW_SYNC_CFG.get("offline_buffer_db", "gateway_buffer.db"))
-OFFLINE_FALLBACK_GRACE_SEC = float(GW_SYNC_CFG.get("offline_fallback_grace_sec", 15.0))
 
 AI_CFG = CONFIG.get("ai", {})
 TEMP_HIGH = float(AI_CFG.get("temp_high_threshold", 33.0))
@@ -62,17 +61,13 @@ gateway_ai = GreenhouseGatewayAI()
 is_connected = False
 was_disconnected = False
 mqtt_client = None
-mqtt_disconnected_since = None
 _authority_lock = threading.RLock()
-_last_control_authority = None
 _last_synced_mode_tuple = None
 serial_ready_data = False
 serial_lock = threading.Lock()
 _cmd_dispatch_lock = threading.Lock()
 serial_conn = None
 latest_slaves_info = []
-active_irrigation_shutoffs = {}  # target_mac -> {"stop_ts": float, "rule_name": str}
-last_climate_auto_ts = {}        # target_key -> float unix seconds
 
 # Track per-zone AI predictors and alert state machines cleanly
 gateway_ai_by_zone = {"ZONE_A": gateway_ai}
@@ -646,10 +641,9 @@ def serial_reader_loop():
 
 # ================= MQTT CALLBACKS =================
 def on_connect(client, userdata, flags, reason_code, properties=None):
-    global is_connected, was_disconnected, mqtt_disconnected_since, _last_synced_mode_tuple
+    global is_connected, was_disconnected, _last_synced_mode_tuple
     if reason_code == 0:
         is_connected = True
-        mqtt_disconnected_since = None
         _last_synced_mode_tuple = None
         mode_str = "GATEWAY SYNC (T15)" if GATEWAY_SYNC_ENABLED else "DIRECT DEVICE (T08)"
         print(f"[Gateway] Connected to CoreIOT ({BROKER}:{PORT}) | Mode: {mode_str}")
@@ -681,10 +675,8 @@ def on_connect(client, userdata, flags, reason_code, properties=None):
 
 
 def on_disconnect(client, userdata, disconnect_flags, reason_code, properties=None):
-    global is_connected, was_disconnected, mqtt_disconnected_since
+    global is_connected, was_disconnected
     is_connected = False
-    if mqtt_disconnected_since is None:
-        mqtt_disconnected_since = time.time()
     if not was_disconnected:
         was_disconnected = True
         store.record_event(SUB_DEVICE_NAME, MASTER_NODE_ID, "NETWORK_OFFLINE", "WARNING", "Mất kết nối CoreIOT! Kích hoạt lưu đệm SQLite Offline Buffer.")
@@ -799,16 +791,9 @@ def get_control_mode() -> str:
     return val if val in ("AUTO", "MANUAL") else "MANUAL"
 
 
-def compute_control_authority(now_s=None) -> str:
-    """Single Control Authority arbiter: MANUAL | AUTO_CLOUD | AUTO_EDGE_FALLBACK."""
-    if get_control_mode() != "AUTO":
-        return "MANUAL"
-    if is_connected:
-        return "AUTO_CLOUD"
-    now_val = time.time() if now_s is None else float(now_s)
-    if mqtt_disconnected_since is not None and (now_val - float(mqtt_disconnected_since)) >= OFFLINE_FALLBACK_GRACE_SEC:
-        return "AUTO_EDGE_FALLBACK"
-    return "AUTO_CLOUD"
+def compute_control_authority() -> str:
+    """Cloud-centric Single Control Authority: MANUAL | AUTO_CLOUD (100% CoreIOT RuleChain)."""
+    return "AUTO_CLOUD" if get_control_mode() == "AUTO" else "MANUAL"
 
 
 def publish_control_attributes(client=None, authority=None) -> bool:
@@ -850,33 +835,10 @@ def publish_control_attributes(client=None, authority=None) -> bool:
     return False
 
 
-def reconcile_control_authority(client=None, now_s=None) -> str:
-    global _last_control_authority
+def reconcile_control_authority(client=None) -> str:
     with _authority_lock:
         mode = get_control_mode()
-        authority = compute_control_authority(now_s)
-        if _last_control_authority != "AUTO_EDGE_FALLBACK" and authority == "AUTO_EDGE_FALLBACK":
-            store.record_event(
-                SUB_DEVICE_NAME,
-                MASTER_NODE_ID,
-                "EDGE_FALLBACK_ACTIVE",
-                "WARNING",
-                f"Mất kết nối CoreIOT >= {int(OFFLINE_FALLBACK_GRACE_SEC)}s ở chế độ AUTO — Gateway tự động tiếp quản quyền điều khiển dự phòng tại biên (Edge Fallback).",
-                {"control_mode": mode, "control_authority": authority},
-            )
-            print(f"[Authority] -> {authority} (Offline >= {int(OFFLINE_FALLBACK_GRACE_SEC)}s)")
-        elif _last_control_authority == "AUTO_EDGE_FALLBACK" and authority == "AUTO_CLOUD":
-            store.record_event(
-                SUB_DEVICE_NAME,
-                MASTER_NODE_ID,
-                "CLOUD_AUTHORITY_RESTORED",
-                "INFO",
-                "Kết nối CoreIOT đã phục hồi — Gateway trả lại quyền điều khiển tự động cho CoreIOT RuleChain (AUTO_CLOUD).",
-                {"control_mode": mode, "control_authority": authority},
-            )
-            print("[Authority] -> AUTO_CLOUD (CoreIOT RuleChain restored)")
-
-        _last_control_authority = authority
+        authority = compute_control_authority()
         c = client or mqtt_client
         if c is not None and is_connected and (mode, authority) != _last_synced_mode_tuple:
             publish_control_attributes(c, authority=authority)
@@ -1180,143 +1142,6 @@ def resolve_zone_sensors(zone_id="ZONE_A", fusion_mode=None, zone_cfg=None, all_
     }
 
 
-def evaluate_irrigation_automation():
-    now_s = time.time()
-    now_ms = int(now_s * 1000)
-
-    # 1. Handle scheduled shutoffs when duration expires (always active for safety)
-    for target_mac, info in list(active_irrigation_shutoffs.items()):
-        if now_s >= info["stop_ts"]:
-            if target_mac == "MASTER":
-                handle_rpc_command("setStatePUMP", False, source="Auto Irrigation Timer", target_node=SUB_DEVICE_NAME)
-            else:
-                handle_rpc_command("SLAVE_CMD", {"mac": target_mac, "target": "pump", "state": 0}, source="Auto Irrigation Timer", target_node=target_mac)
-            active_irrigation_shutoffs.pop(target_mac, None)
-
-    # 2. Evaluate enabled irrigation rules ONLY during Offline Edge Fallback (Cloud RuleChain handles Online AUTO)
-    if compute_control_authority(now_s) != "AUTO_EDGE_FALLBACK" or not _serial_is_open():
-        return
-    rules = store.get_irrigation_rules()
-    slaves = {s["mac"]: s for s in store.get_espnow_slaves()}
-    hhmm_now = time.strftime("%H:%M", time.localtime(now_s))
-
-    role_pref = str(store.get_preference("rs485_2reg_role", "auto") or "auto").lower()
-    for rule in rules:
-        if not rule.get("enabled"):
-            continue
-        mac = rule["target_mac"]
-        if mac in active_irrigation_shutoffs:
-            continue
-        cooldown_ms = int(rule.get("cooldown_min", 15)) * 60 * 1000
-        if (now_ms - int(rule.get("last_triggered_ms", 0))) < cooldown_ms:
-            continue
-
-        if mac == "MASTER":
-            m_caps = int(latest_data.get("master_caps", 0))
-            m_rs = latest_data.get("rs485")
-            m_has_dht = (m_caps & 1) != 0 and float(latest_data.get("temp", 0.0)) >= 5.0
-            has_pump = (m_caps & 8) != 0
-            has_soil = ((m_caps & 16) != 0) or _rs485_is_soil(m_rs, role_pref, has_dht=m_has_dht)
-            if (m_caps & 16) != 0:
-                soil_val = float(latest_data.get("soil", 0.0))
-            elif _rs485_is_soil(m_rs, role_pref, has_dht=m_has_dht):
-                soil_val = float(m_rs.get("moist", 0.0))
-            else:
-                soil_val = None
-        else:
-            slave = slaves.get(mac)
-            if not slave or not slave.get("online"):
-                continue
-            caps = int(slave.get("caps_mask", 0))
-            s_rs = slave.get("rs485")
-            s_has_dht = (caps & 1) != 0 and float(slave.get("temperature", 0.0)) >= 5.0
-            has_pump = (caps & 8) != 0
-            has_soil = ((caps & 16) != 0) or _rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht)
-            if (caps & 16) != 0:
-                soil_val = float(slave.get("soil_moisture", 0.0))
-            elif _rs485_is_soil(s_rs, role_pref, has_dht=s_has_dht):
-                soil_val = float(s_rs.get("moist", 0.0))
-            else:
-                soil_val = None
-
-        if not has_pump:
-            continue
-
-        trigger_reason = None
-        if rule.get("auto_mode") and has_soil and soil_val is not None and soil_val < float(rule["moisture_threshold"]):
-            trigger_reason = f"Soil moisture {soil_val:.1f}% < {rule['moisture_threshold']:.1f}%"
-        elif rule.get("schedule_enabled") and rule.get("schedule_time") == hhmm_now:
-            trigger_reason = f"Scheduled cycle at {hhmm_now}"
-
-        if trigger_reason:
-            dur = max(2, min(120, int(rule.get("duration_sec", 10))))
-            if mac == "MASTER":
-                res = handle_rpc_command("setStatePUMP", True, source="Edge Fallback Irrigation", target_node=SUB_DEVICE_NAME)
-            else:
-                res = handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "pump", "state": 1}, source="Edge Fallback Irrigation", target_node=mac)
-            if not isinstance(res, dict):
-                active_irrigation_shutoffs[mac] = {"stop_ts": now_s + dur, "rule_name": rule["name"]}
-                store.mark_rule_triggered(rule["id"], now_ms)
-                store.record_irrigation_log(
-                    rule["name"], mac, trigger_reason, soil_val, dur, dur * 18.0, "EXECUTED"
-                )
-
-
-def evaluate_climate_automation():
-    """Offline Edge Fallback: chỉ tự động điều khiển Quạt/Bơm khi mất CoreIOT >= grace ở chế độ AUTO."""
-    now_s = time.time()
-    if compute_control_authority(now_s) != "AUTO_EDGE_FALLBACK":
-        return
-    if not _serial_is_open() or not serial_ready_data:
-        return
-
-    cooldown_sec = 10.0
-    zmap = store.get_node_zone_map()
-    zstates = latest_data.get("zone_states") or {}
-
-    def _targets_for_state(ai_st):
-        if ai_st == 1:
-            return 100, True, "TinyML HEAT_STRESS_DRY"
-        if ai_st == 2:
-            return 70, False, "TinyML DISEASE_MOLD_RISK"
-        return 0, False, "TinyML OPTIMAL"
-
-    # 1. Master Node (controlled ONLY by Master's assigned Zone)
-    m_zone = zmap.get("Master-YoloUNO") or zmap.get(SUB_DEVICE_NAME) or "ZONE_A"
-    m_ai = int(zstates.get(m_zone, {}).get("ai_state", latest_data.get("zone_ai_state", latest_data.get("ai_state", 0))))
-    m_fan_spd, m_pump_req, m_reason = _targets_for_state(m_ai)
-    m_caps = int(latest_data.get("master_caps", 0))
-    if (m_caps & 4) != 0 and int(actuator_state.get("fan_speed", 0)) != m_fan_spd:
-        if (now_s - last_climate_auto_ts.get("MASTER_FAN", 0.0)) >= cooldown_sec:
-            handle_rpc_command("setStateFAN", m_fan_spd, source=f"EDGE FALLBACK {m_zone} ({m_reason})", target_node=SUB_DEVICE_NAME)
-            last_climate_auto_ts["MASTER_FAN"] = now_s
-
-    if (m_caps & 8) != 0 and "MASTER" not in active_irrigation_shutoffs and bool(actuator_state.get("pump", False)) != m_pump_req:
-        if (now_s - last_climate_auto_ts.get("MASTER_PUMP", 0.0)) >= cooldown_sec:
-            handle_rpc_command("setStatePUMP", m_pump_req, source=f"EDGE FALLBACK {m_zone} ({m_reason})", target_node=SUB_DEVICE_NAME)
-            last_climate_auto_ts["MASTER_PUMP"] = now_s
-
-    # 2. Paired Online ESP-NOW Slaves (each driven ONLY by its assigned Zone)
-    for s in store.get_espnow_slaves():
-        if not s.get("online"):
-            continue
-        mac = s["mac"]
-        s_zone = zmap.get(mac, "ZONE_A")
-        s_ai = int(zstates.get(s_zone, {}).get("ai_state", latest_data.get("zone_ai_state", 0)))
-        s_fan_spd, s_pump_req, s_reason = _targets_for_state(s_ai)
-        caps = int(s.get("caps_mask", 0))
-        if (caps & 4) != 0 and int(s.get("fan_speed", 0)) != s_fan_spd:
-            key_fan = f"{mac}_FAN"
-            if (now_s - last_climate_auto_ts.get(key_fan, 0.0)) >= cooldown_sec:
-                handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "fan", "state": s_fan_spd}, source=f"EDGE FALLBACK {s_zone} ({s_reason})", target_node=mac)
-                last_climate_auto_ts[key_fan] = now_s
-        if (caps & 8) != 0 and mac not in active_irrigation_shutoffs and bool(s.get("pump_state", False)) != s_pump_req:
-            key_pump = f"{mac}_PUMP"
-            if (now_s - last_climate_auto_ts.get(key_pump, 0.0)) >= cooldown_sec:
-                handle_rpc_command("SLAVE_CMD", {"mac": mac, "target": "pump", "state": 1 if s_pump_req else 0}, source=f"EDGE FALLBACK {s_zone} ({s_reason})", target_node=mac)
-                last_climate_auto_ts[key_pump] = now_s
-
-
 def _publish_system_heartbeat():
     port_name = ""
     ser_ok = False
@@ -1368,7 +1193,7 @@ def _append_rs485_telemetry(dst_dict, rs485_obj, rs485_role, role_pref, include_
 
 
 def run_gateway():
-    global mqtt_client, mqtt_disconnected_since
+    global mqtt_client
     init_serial()
     threading.Thread(target=serial_reader_loop, daemon=True).start()
     threading.Thread(target=command_dispatch_loop, daemon=True).start()
@@ -1379,8 +1204,6 @@ def run_gateway():
     client.on_disconnect = on_disconnect
     client.on_message = on_message
     mqtt_client = client
-    if mqtt_disconnected_since is None and not is_connected:
-        mqtt_disconnected_since = time.time()
 
     try:
         client.connect_async(BROKER, PORT, 60)
@@ -1416,12 +1239,10 @@ def run_gateway():
                 latest_data["active_source"] = "Simulation" if not REQUIRE_HARDWARE else ""
                 latest_data["zone_states"] = {}
 
-            # 1. Execute queued commands, enforce Single Control Authority & update live heartbeat
+            # 1. Execute queued commands, sync Single Control Authority (100% CoreIOT RuleChain) & heartbeat
             process_local_commands()
             cur_mode = get_control_mode()
             cur_authority = reconcile_control_authority(client)
-            evaluate_irrigation_automation()
-            evaluate_climate_automation()
             _publish_system_heartbeat()
 
             # 2. Require real hardware if configured

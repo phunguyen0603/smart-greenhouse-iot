@@ -57,15 +57,7 @@ def _caps_to_list(mask: int) -> list[str]:
 
 def _resolve_display_authority(control_mode: str, sys_status: dict, demo_mode: bool) -> str:
     mode = str(control_mode or "MANUAL").strip().upper()
-    if mode != "AUTO":
-        return "MANUAL"
-    if demo_mode:
-        return "AUTO_CLOUD"
-    if sys_status.get("gateway_online"):
-        auth = str(sys_status.get("control_authority") or "").strip().upper()
-        if auth in ("AUTO_CLOUD", "AUTO_EDGE_FALLBACK"):
-            return auth
-    return "AUTO_CLOUD" if sys_status.get("mqtt_connected") else "AUTO_EDGE_FALLBACK"
+    return "AUTO_CLOUD" if mode == "AUTO" else "MANUAL"
 
 
 def _safe_float(val: Any) -> Optional[float]:
@@ -135,7 +127,7 @@ def _resolve_zone_context(
         slaves = generate_demo_slaves()
         sys_status = {
             **sys_status,
-            "master_caps": 1 | 2 | 4 | 8 | 16,
+            "master_caps": 1 | 2 | 4 | 8 | 16 | 256,
             "master_soil": 64.5,
             "master_fan_state": True,
             "master_fan_speed": 60,

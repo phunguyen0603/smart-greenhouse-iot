@@ -42,13 +42,16 @@ def test_web_dashboard_routes_and_lifecycle():
         ]:
             assert tab_lbl in html, f"Missing expected UI text: {tab_lbl}"
 
-        assert "/static/app.js?v=5" in html
+        assert "/static/app.js?v=6" in html
         assert "ctrl-authority-pill" in html
         assert client.get("/static/styles.css").status_code == 200
         assert client.get("/static/charts.js").status_code == 200
         r_app_js = client.get("/static/app.js")
         assert r_app_js.status_code == 200
         assert "no-cache" in r_app_js.headers.get("cache-control", "").lower()
+        app_js_src = r_app_js.text
+        assert "const hasLight = caps.has(\"grow_light\") || Boolean(node.light_state) || simMasterFallback || showAllPorts;" in app_js_src
+        assert "const simMasterFallback = isMaster && isSim && node.caps_mask === 0;" in app_js_src
 
         # 2. Snapshot on empty live database
         s_empty = client.get("/api/snapshot?hours=6")
@@ -139,11 +142,32 @@ def test_web_dashboard_routes_and_lifecycle():
         assert "grow_light" in d_live["slaves"][0]["caps_list"]
         assert d_live["slaves"][0]["light_state"] is True
 
+        # Master partial capabilities (only fan=4 | pump=8 -> caps=12): no false grow_light/lcd
+        store.update_system_status(
+            serial_connected=True,
+            serial_ready=True,
+            serial_port="COM17",
+            mqtt_connected=True,
+            coreiot_broker="app.coreiot.io:1883",
+            coreiot_mode="DIRECT_DEVICE",
+            require_hardware=True,
+            master_caps=12,
+            master_soil=0.0,
+            master_fan_state=False,
+            master_fan_speed=0,
+            master_pump_state=False,
+            master_lcd_state=True,
+            master_light_state=False,
+        )
+        d_partial = client.get("/api/snapshot?hours=1").json()
+        assert d_partial["master"]["caps_mask"] == 12
+        assert set(d_partial["master"]["caps_list"]) == {"fan", "pump"}
+
         # Preferences fast refresh_sec=1
         assert client.post("/api/preferences", json={"refresh_sec": 1}).status_code == 200
         assert client.get("/api/snapshot?hours=1").json()["preferences"]["refresh_sec"] == 1
 
-        # Control mode -> AUTO_CLOUD / AUTO_EDGE_FALLBACK transitions & EMERGENCY_STOP forces MANUAL
+        # Control mode -> MANUAL / AUTO_CLOUD transitions (100% CoreIOT RuleChain) & EMERGENCY_STOP forces MANUAL
         assert d_live["connection"]["control_authority"] == "MANUAL"
         r_auto = client.post("/api/control-mode", json={"mode": "AUTO"})
         assert r_auto.status_code == 200
@@ -183,9 +207,9 @@ def test_web_dashboard_routes_and_lifecycle():
             master_pump_state=False,
             master_lcd_state=True,
             master_light_state=True,
-            control_authority="AUTO_EDGE_FALLBACK",
+            control_authority="AUTO_CLOUD",
         )
-        assert client.get("/api/snapshot").json()["connection"]["control_authority"] == "AUTO_EDGE_FALLBACK"
+        assert client.get("/api/snapshot").json()["connection"]["control_authority"] == "AUTO_CLOUD"
 
         cmd_slave_light = client.post(
             "/api/command",

@@ -2,35 +2,35 @@
 
 \subsection{Phần cứng và sơ đồ kết nối}
 
-Cả Master Node và Slave Node trên bo mạch \textbf{YoloUNO (ESP32-S3)} đều áp dụng quy tắc \textbf{cách ly cổng Grove tuyệt đối} nhằm ngăn chặn xung đột giữa các cơ cấu chấp hành (quạt PWM, máy bơm, đèn RGB NeoPixel) và cảm biến. Cụ thể, mỗi cổng Grove 4 chân trên YoloUNO chứa 2 dây tín hiệu; do đó quạt PWM sử dụng trọn cặp \texttt{D3--D4} (\texttt{GPIO 6/7}), máy bơm sử dụng trọn cặp \texttt{D5--D6} (\texttt{GPIO 8/9}), đèn quang hợp 4-LED RGB NeoPixel dùng chân \texttt{D7} (\texttt{GPIO 10}), cảm biến độ ẩm đất dùng \texttt{A0} (\texttt{GPIO 1}), bus I2C dùng \texttt{GPIO 11/12} và bus Modbus RS485 dùng \texttt{D9--D10} (\texttt{GPIO 18/21}). Bảng~\ref{tab:pinout} và Hình~\ref{fig:hw_wiring} trình bày chi tiết phân bổ chân GPIO trên cả hai nền tảng YoloUNO và ESP32 DevKit.
+Cả Master Node và Slave Node trên bo mạch \textbf{YoloUNO (ESP32-S3)} đều áp dụng quy tắc \textbf{cách ly cổng Grove tuyệt đối} nhằm ngăn chặn xung đột giữa các cơ cấu chấp hành (quạt PWM, máy bơm, đèn RGB NeoPixel) và cảm biến. Cụ thể, mỗi cổng Grove 4 chân trên YoloUNO chứa 2 dây tín hiệu; do đó quạt PWM sử dụng trọn cặp \texttt{D3--D4} (\texttt{GPIO 6/7}), máy bơm sử dụng trọn cặp \texttt{D5--D6} (\texttt{GPIO 8/9}), đèn quang hợp 4-LED RGB NeoPixel dùng chân \texttt{D7} (\texttt{GPIO 10}), cảm biến độ ẩm đất dùng \texttt{A0} (\texttt{GPIO 1}), bus I2C dùng \texttt{GPIO 11/12} và bus Modbus RS485 dùng \texttt{D9--D10} (\texttt{GPIO 18/21}). Bảng~\ref{tab:pinout} và Hình~\ref{fig:hw_wiring} trình bày chi tiết phân bổ chân GPIO trên bo mạch YoloUNO (dùng chung cho cả Master Node và Slave Node).
 
 \begin{table}[htbp]
 \centering
-\caption{Phân bổ chân GPIO của Master Node và Slave Node trong mã nguồn}
+\caption{Phân bổ chân GPIO của Master Node và Slave Node trên bo mạch YoloUNO}
 \label{tab:pinout}
 \footnotesize
 \setlength{\tabcolsep}{4pt}
 \renewcommand{\arraystretch}{1.22}
-\begin{tabularx}{\textwidth}{|L{3.05cm}|L{2.35cm}|C{2.75cm}|C{2.05cm}|Y|}
+\begin{tabularx}{\textwidth}{|L{3.55cm}|L{2.55cm}|C{3.1cm}|Y|}
 \hline
 \tblheadrow
-\textbf{Ngoại vi / chức năng} & \textbf{Cổng / tín hiệu} & \textbf{YoloUNO\newline (Master/Slave)} & \textbf{ESP32 DevKit\newline (Slave)} & \textbf{Ghi chú giao tiếp \& cách ly} \\
+\textbf{Ngoại vi / chức năng} & \textbf{Cổng / tín hiệu} & \textbf{Chân GPIO YoloUNO\newline (Master/Slave)} & \textbf{Ghi chú giao tiếp \& cách ly} \\
 \hline
-DHT20 \& LCD $16\times 2$ & I2C (\texttt{SDA/SCL}) & \texttt{11 / 12} & \texttt{21 / 22} & DHT20 \texttt{0x38}; LCD tự dò \texttt{0x21}, \texttt{0x27}, \texttt{0x3F}; hỗ trợ BH1750/SCD40. \\
+DHT20 \& LCD $16\times 2$ & I2C (\texttt{SDA/SCL}) & \texttt{11 / 12} & DHT20 \texttt{0x38}; LCD tự dò \texttt{0x21}, \texttt{0x27}, \texttt{0x3F}; hỗ trợ BH1750/SCD40. \\
 \hline
-Cảm biến RS485 (\texttt{T02}) & UART2 (\texttt{TX/RX}) & \texttt{18 (D9) / 21 (D10)} & \texttt{17 / 16} & Modbus RTU 8N1, tự quét 9,600/4,800 baud và tự đảo chiều TX/RX. \\
+Cảm biến RS485 (\texttt{T02}) & UART2 (\texttt{TX/RX}) & \texttt{18 (D9) / 21 (D10)} & Modbus RTU 8N1, tự quét 9,600/4,800 baud và tự đảo chiều TX/RX. \\
 \hline
-Quạt thông gió (PWM) & Grove \texttt{D3--D4} & \texttt{6} (cặp \texttt{7}) & \texttt{18} & \texttt{0\%}/\texttt{100\%} xuất DC thuần; \texttt{1--99\%} xuất PWM \texttt{analogWrite}; chân cặp giữ LOW. \\
+Quạt thông gió (PWM) & Grove \texttt{D3--D4} & \texttt{6} (cặp \texttt{7}) & \texttt{0\%}/\texttt{100\%} xuất DC thuần; \texttt{1--99\%} xuất PWM \texttt{analogWrite}; chân cặp giữ LOW. \\
 \hline
-Máy bơm tưới mini $5\,\text{V}$ & Grove \texttt{D5--D6} & \texttt{8} (cặp \texttt{9}) & \texttt{19} & Active HIGH (\texttt{RELAY\_ACTIVE\_LOW=false}) cho module USB Pump Switch. \\
+Máy bơm tưới mini $5\,\text{V}$ & Grove \texttt{D5--D6} & \texttt{8} (cặp \texttt{9}) & Active HIGH (\texttt{RELAY\_ACTIVE\_LOW=false}) cho module USB Pump Switch. \\
 \hline
-Đèn Grow Light 4-LED RGB & Grove \texttt{D7} (SIG) & \texttt{10} & \texttt{23} & NeoPixel WS2812B 4 LED, nhận diện 1 lần lúc khởi động tránh nhiễu xung DIN. \\
+Đèn Grow Light 4-LED RGB & Grove \texttt{D7} (SIG) & \texttt{10} & NeoPixel WS2812B 4 LED, nhận diện 1 lần lúc khởi động tránh nhiễu xung DIN. \\
 \hline
-Độ ẩm đất analog & \texttt{A0} (ADC1) & \texttt{1} & \texttt{34} & Nội suy tuyến tính 12-bit, tự kiểm tra cắm/rút bằng pull-up/pull-down. \\
+Độ ẩm đất analog & \texttt{A0} (ADC1) & \texttt{1} & Nội suy tuyến tính 12-bit, tự kiểm tra cắm/rút bằng pull-up/pull-down. \\
 \hline
-LED trạng thái & Onboard & \texttt{48} & \texttt{2} & Báo trạng thái hoạt động và kết nối của bo mạch. \\
+LED trạng thái & Onboard & \texttt{48} & Báo trạng thái hoạt động và kết nối của bo mạch. \\
 \hline
-Nút nhấn BOOT & \texttt{INPUT\_PULLUP} & \texttt{0} & \texttt{0} & Trên Slave: nhấn giữ $3\,\text{s}$ để xóa Flash NVS và tìm Master mới. \\
+Nút nhấn BOOT & \texttt{INPUT\_PULLUP} & \texttt{0} & Trên Slave: nhấn giữ $3\,\text{s}$ để xóa Flash NVS và tìm Master mới. \\
 \hline
 \end{tabularx}
 \end{table}
@@ -173,7 +173,7 @@ Firmware Master Node (\texttt{firmware/master\_node/}) được phát triển b�
 
 \subsubsection{Slave Node ESP-NOW (\texttt{T02, T06})}
 
-Firmware Slave Node (\texttt{firmware/slave\_node/}) biên dịch chéo cho cả \texttt{yolo\_uno} và \texttt{esp32dev}:
+Firmware Slave Node (\texttt{firmware/slave\_node/}) biên dịch cho bo mạch \texttt{yolo\_uno} (ESP32-S3):
 \begin{itemize}
     \item \textbf{Tự nhận diện plug-and-play:} Hàm \texttt{hardware\_scan\_and\_read()} liên tục quét cảm biến/chấp hành gắn vào bo mạch và mã hóa thành bitmask 16-bit \texttt{caps\_mask} (\texttt{CAP\_DHT20} tới \texttt{CAP\_GROW\_LIGHT}).
     \item \textbf{Thực thi lệnh an toàn luồng (\texttt{cmd\_mux}):} Callback nhận ESP-NOW (\texttt{on\_data\_recv}) chạy trong tác vụ Wi-Fi của Core 0 không trực tiếp thao tác GPIO/I2C mà đưa lệnh vào hàng đợi bảo vệ bằng \texttt{portMUX\_TYPE cmd\_mux}; hàm \texttt{espnow\_slave\_process\_pending\_cmd()} tại đầu vòng lặp \texttt{loop()} (chu kỳ $5\,\text{ms}$) thực thi an toàn trên Core 1 và đánh dấu \texttt{lcd\_dirty} để cập nhật màn hình không gây trễ.

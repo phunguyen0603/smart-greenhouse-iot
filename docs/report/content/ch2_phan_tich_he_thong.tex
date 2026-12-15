@@ -27,7 +27,7 @@ Sơ đồ kiến trúc tổng thể 5 lớp cùng chiều luồng dữ liệu (t
     biarr/.style={<->, thick, draw=bkaccent}
 ]
     % Lớp 1: Things (y = 0)
-    \node[things] (slave) at (1.55, 0) {\textbf{Slave node (các luống cây)}\\\scriptsize YoloUNO / ESP32Dev\\RS485 (T02), DHT20, Soil\\Quạt PWM, bơm, đèn RGB\\Watchdog fail-safe $45\,\text{s}$};
+    \node[things] (slave) at (1.55, 0) {\textbf{Slave node (các luống cây)}\\\scriptsize YoloUNO (ESP32-S3)\\RS485 (T02), DHT20, Soil\\Quạt PWM, bơm, đèn RGB\\Watchdog fail-safe $45\,\text{s}$};
     \node[things, text width=4.3cm] (master) at (8.7, 0) {\textbf{Master Node (YoloUNO)}\\\scriptsize ESP32-S3 dual-core FreeRTOS\\I2C DHT20 + LCD $16\times 2$, RS485\\TinyML TFLM (T04) $\cdot$ OTA (T14)\\AP webserver \texttt{192.168.4.1} (T07)};
     \node[things, text width=3.55cm, fill=blue!2] (apuser) at (15.15, 0) {\textbf{Kỹ sư tại chỗ}\\\scriptsize Smartphone / laptop\\Wi-Fi \texttt{SmartGreenhouse-AP}\\Captive Portal (ngoại tuyến)};
 
@@ -301,7 +301,7 @@ Bảng~\ref{tab:hw_bom} thống kê đầy đủ các thiết bị và linh ki�
 \tblheadrow
 \textbf{STT} & \textbf{Thiết bị / linh kiện} & \textbf{Giao tiếp} & \textbf{SL} & \textbf{Vai trò trong hệ thống} \\
 \hline
-1 & Bo mạch YoloUNO (ESP32-S3, $240\,\text{MHz}$, $8\,\text{MB}$ Flash) & Wi-Fi, ESP-NOW, USB-C CDC, I2C, UART & 2 & 01 Master Node (TinyML, Web AP, OTA, Bridge) và 01 Slave Node (hoặc dùng ESP32 DevKit). \\
+1 & Bo mạch YoloUNO (ESP32-S3, $240\,\text{MHz}$, $8\,\text{MB}$ Flash) & Wi-Fi, ESP-NOW, USB-C CDC, I2C, UART & 2 & 01 Master Node (TinyML, Web AP, OTA, Bridge) và 01 Slave Node YoloUNO. \\
 \hline
 2 & Cảm biến nhiệt độ--độ ẩm không khí DHT20 & I2C (\texttt{0x38}, SDA=11, SCL=12) & 1--2 & Thu thập nhiệt độ và độ ẩm không khí nội bộ nhà kính. \\
 \hline

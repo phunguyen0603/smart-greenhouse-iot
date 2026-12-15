@@ -40,7 +40,7 @@ $pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
 # Nạp Master Node (ESP32-S3 YoloUNO)
 & $pio run -d .\firmware\master_node -e yolo_uno -t upload
 
-# Nạp Slave Node (YoloUNO hoặc ESP32 DevKit)
+# Nạp Slave Node (ESP32-S3 YoloUNO)
 & $pio run -d .\firmware\slave_node -e yolo_uno -t upload
 ```
 

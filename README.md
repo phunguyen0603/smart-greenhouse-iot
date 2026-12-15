@@ -82,8 +82,8 @@ smart-greenhouse-iot/
 │   │   ├── platformio.ini               # Cấu hình PlatformIO (yolo_uno)
 │   │   ├── include/                     # global.h, model.h, *_task.h, ota_service.h
 │   │   └── src/                         # main, sensor_lcd, tinyml, webserver, espnow, ota
-│   └── slave_node/                      # Firmware Slave Node (yolo_uno & esp32dev)
-│       ├── platformio.ini               # Hỗ trợ esp32dev và yolo_uno
+│   └── slave_node/                      # Firmware Slave Node (ESP32-S3 YoloUNO)
+│       ├── platformio.ini               # Cấu hình PlatformIO (yolo_uno)
 │       ├── include/                     # slave_config.h, hardware_manager.h, espnow_slave.h
 │       ├── src/                         # main.cpp, hardware_manager.cpp, espnow_slave.cpp
 │       └── README.md                    # Hướng dẫn đấu nối & ghép đôi Slave
@@ -147,9 +147,8 @@ python tests/test_tinyml_scenarios.py
 # Nạp Master Node (ESP32-S3 YoloUNO)
 pio run -d ./firmware/master_node -e yolo_uno -t upload
 
-# Nạp Slave Node (YoloUNO ESP32-S3 hoặc ESP32 DevKit)
+# Nạp Slave Node (ESP32-S3 YoloUNO)
 pio run -d ./firmware/slave_node -e yolo_uno -t upload
-# pio run -d ./firmware/slave_node -e esp32dev -t upload
 ```
 
 - Khi khởi động, LCD $16\times 2$ hiển thị nhiệt độ, độ ẩm, VPD và nhãn TinyML (`OPT`, `DRY`, `MLD`).

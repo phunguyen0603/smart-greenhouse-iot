@@ -76,7 +76,6 @@
    - Toàn dự án: **54 tệp mã nguồn thực thi / 15,341 dòng mã** (`Firmware C++`: 33 tệp / 5,407 dòng; `PC Gateway & Web UI`: 13 tệp / 8,101 dòng; `ai_training & tests`: 8 tệp / 1,833 dòng).
    - `master_node (yolo_uno)`: **RAM 21.4%** (`70,136 / 327,680 B`), **Flash 34.7%** (`1,158,729 / 3,342,336 B`), Tensor Arena tĩnh `10 KB`.
    - `slave_node (yolo_uno)`: **RAM 13.7%** (`44,984 / 327,680 B`), **Flash 22.8%** (`762,345 / 3,342,336 B`).
-   - `slave_node (esp32dev)`: **RAM 13.7%** (`44,848 / 327,680 B`), **Flash 60.9%** (`798,681 / 1,310,720 B`).
 2. **Đánh giá TinyML (`tests/benchmark_tinyml.py` trên 600 mẫu kiểm thử độc lập phân tầng):**
    - **Accuracy:** **98.83%** (200/200/200 mẫu; không rò rỉ `StandardScaler`, hiệu chuẩn nhiễu DHT20).
    - **Ma trận nhầm lẫn:** `[[197, 1, 2], [2, 198, 0], [2, 0, 198]]` (0% nhầm lẫn chéo giữa `HEAT_STRESS_DRY` và `DISEASE_MOLD_RISK`).

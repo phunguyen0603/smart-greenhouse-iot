@@ -9,7 +9,7 @@ Thư mục này chứa toàn bộ mã nguồn Firmware dành cho **Slave Node** 
 ## 1. Kiến trúc Module
 | Module | Vai trò |
 | :--- | :--- |
-| `include/slave_config.h` | Định danh Node, cấu hình chân GPIO (`esp32dev` / `yolo_uno`), chu kỳ Heartbeat & Failsafe |
+| `include/slave_config.h` | Định danh Node, cấu hình chân GPIO (`yolo_uno`), chu kỳ Heartbeat & Failsafe |
 | `src/hardware_manager.cpp` | Tự dò phần cứng Plug & Play (DHT20, LCD, Soil, Fan PWM, Pump 2 cổng, RS485) & điều khiển tải |
 | `src/espnow_slave.cpp` | Giao tiếp ESP-NOW, quét kênh 1–13 khi `PAIR_REQ`, lưu Flash NVS (`slave_cfg`), gửi Heartbeat |
 | `src/main.cpp` | Vòng lặp điều phối nút nhấn Reset Pair, Heartbeat 3s và Watchdog Failsafe 45s |
@@ -26,15 +26,18 @@ Thư mục này chứa toàn bộ mã nguồn Firmware dành cho **Slave Node** 
 
 ## 2. Sơ đồ chân đấu nối phần cứng (Pinout)
 
-Firmware hỗ trợ tự động nhận diện cả **ESP32 thường (DevKit/NodeMCU)** lẫn **ESP32-S3 (YoloUNO)**:
+Firmware chạy trên bo mạch **ESP32-S3 (YoloUNO)** với cấu hình cách ly cổng Grove:
 
-| Thiết bị ngoại vi | Chân trên ESP32 thường (esp32dev) | Chân trên YoloUNO (yolo_uno) | Ghi chú |
-| :--- | :--- | :--- | :--- |
-| **Relay 1 (Quạt - FAN)** | `GPIO 18` | `GPIO 4` (D4) | Kích đóng ngắt quạt 220V/12V |
-| **Relay 2 (Bơm - PUMP)**| `GPIO 19` | `GPIO 5` (D5) | Kích đóng ngắt van/bơm nước |
-| **Nút Ghép đôi (Pair/Reset)**| `GPIO 0` (Nút BOOT) | `GPIO 0` (Nút BOOT) | Nhấn giữ 3s để hủy ghép đôi |
-| **LED báo trạng thái** | `GPIO 2` | `GPIO 48` | Nháy nhanh: đang tìm Master; Nháy chậm: Online |
-| **Cảm biến đất (Tùy chọn)** | `GPIO 34` (ADC) | `GPIO 1` (A0) | Đọc độ ẩm đất gửi về Master |
+| Thiết bị ngoại vi | Chân trên YoloUNO (`yolo_uno`) | Ghi chú |
+| :--- | :--- | :--- |
+| **Quạt thông gió (PWM)** | `GPIO 6` (cổng `D3--D4`, cặp `GPIO 7` giữ LOW) | `0%`/`100%` xuất DC thuần; `1--99%` xuất PWM |
+| **Máy bơm tưới 5 V** | `GPIO 8` (cổng `D5--D6`, cặp `GPIO 9` giữ LOW) | Active HIGH (`RELAY_ACTIVE_LOW = false`) |
+| **Đèn Grow Light 4-LED RGB** | `GPIO 10` (cổng `D7`) | NeoPixel WS2812B 4 LED |
+| **Bus I2C (DHT20 / LCD)** | `SDA=11, SCL=12` | Tự nhận diện plug-and-play |
+| **Modbus RTU RS485** | `TX=18 (D9), RX=21 (D10)` | Cảm biến nhiệt ẩm không khí / đất RS485 |
+| **Nút Ghép đôi (Pair/Reset)** | `GPIO 0` (Nút BOOT) | Nhấn giữ 3s để hủy ghép đôi NVS |
+| **LED báo trạng thái** | `GPIO 48` | Nháy nhanh: đang tìm Master; Nháy chậm: Online |
+| **Cảm biến đất (Tùy chọn)** | `GPIO 1` (`A0`, ADC1) | Đọc độ ẩm đất gửi về Master |
 
 ---
 
@@ -42,14 +45,9 @@ Firmware hỗ trợ tự động nhận diện cả **ESP32 thường (DevKit/No
 
 Mở Terminal và đứng tại thư mục dự án:
 
-* **Nếu nạp vào board ESP32 thường (ESP32 DevKit, NodeMCU, Wroom)**:
-  ```bash
-  pio run -d ./firmware/slave_node -e esp32dev -t upload
-  ```
-* **Nếu nạp vào board YoloUNO (ESP32-S3)**:
-  ```bash
-  pio run -d ./firmware/slave_node -e yolo_uno -t upload
-  ```
+```bash
+pio run -d ./firmware/slave_node -e yolo_uno -t upload
+```
 
 ---
 

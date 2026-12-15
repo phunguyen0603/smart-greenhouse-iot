@@ -13,7 +13,7 @@ Hệ thống hiện thực hoàn chỉnh 8/8 tính năng đề xuất (`F01--F08
 | Phân hệ | Thành phần mã nguồn | Trạng thái hiện tại |
 | :--- | :--- | :--- |
 | **Master Node (ESP32-S3 YoloUNO)** | `firmware/master_node/` | • Đọc DHT20 qua I2C (`0x38`) và cảm biến công nghiệp Modbus RTU RS485 (`T02`, ưu tiên ID `0x04`), lọc 2 tầng Median-5 + EMA ($\alpha = 0.25$).<br>• Hiển thị màn hình LCD $16\times 2$ I2C (`0x21` / `0x27` / `0x3F`).<br>• Suy luận TinyML tại biên (`T04`, `3,164 B` FlatBuffer): độ chính xác holdout **98.83%**, latency PC Interpreter **2.76 µs**, RAM **21.4%**, Flash **34.7%**.<br>• Wi-Fi SoftAP `SmartGreenhouse-AP` + Captive Portal DNS tại `http://192.168.4.1` (`T07`).<br>• Quản lý danh sách Slave ESP-NOW trong Flash NVS (`master_cfg`), hỗ trợ ArduinoOTA (`T14`). |
-| **Slave Node (YoloUNO / ESP32Dev)** | `firmware/slave_node/` | • Tự phát `MSG_PAIR_REQ` khi cấp nguồn, lưu MAC Master và khóa `LMK` vào NVS (`slave_cfg`).<br>• Gửi Heartbeat mỗi 3 s (`MSG_HEARTBEAT`); khóa điều khiển khi mất tín hiệu > 30 s.<br>• Tự nhận diện plug-and-play theo bitmask 16-bit `caps_mask` (DHT20, LCD, Soil, Fan PWM, Pump, RS485, Grow Light).<br>• Watchdog fail-safe tự ngắt toàn bộ tải sau 45 s khi mất Master.<br>• Giữ nút `BOOT` 3 s để xóa Flash NVS và ghép đôi lại Master mới. |
+| **Slave Node (YoloUNO)** | `firmware/slave_node/` | • Tự phát `MSG_PAIR_REQ` khi cấp nguồn, lưu MAC Master và khóa `LMK` vào NVS (`slave_cfg`).<br>• Gửi Heartbeat mỗi 3 s (`MSG_HEARTBEAT`); khóa điều khiển khi mất tín hiệu > 30 s.<br>• Tự nhận diện plug-and-play theo bitmask 16-bit `caps_mask` (DHT20, LCD, Soil, Fan PWM, Pump, RS485, Grow Light).<br>• Watchdog fail-safe tự ngắt toàn bộ tải sau 45 s khi mất Master.<br>• Giữ nút `BOOT` 3 s để xóa Flash NVS và ghép đôi lại Master mới. |
 | **Shared Contract & Drivers** | `firmware/shared/` | • `include/espnow_protocol.h`: Contract `struct_greenhouse_msg`, `MessageType`, `CAP_*` dùng chung.<br>• `boards/yolo_uno.json` & `lib/`: Driver DHT20, LCD I2C, `RS485Sensor`, `ExtI2CSensors` dùng chung. |
 | **PC IoT Gateway (Python)** | `gateway/` | • Đọc USB CDC Serial JSON (`dtr=False, rts=False`), mở khóa luồng bằng `serial_lock`.<br>• SQLite WAL (`gateway_buffer.db`) lưu đệm ngoại tuyến và đồng bộ bù 100% lên CoreIOT (`T15`).<br>• Phương án A (`MANUAL` / `AUTO_CLOUD`): không chạy vòng lặp tự động cục bộ, giao 100% quyền tự động cho CoreIOT RuleChain.<br>• Gateway AI dự báo 60 phút (`T09`), FastAPI local dashboard 5 tab tại `http://localhost:8080` (`T10`, `N06`), trợ lý Google Gemini LLM (`N01`). |
 | **Đám mây CoreIOT** | `app.coreiot.io` | • Dashboard public giám sát & RPC (`T11`), RuleChain (`T12`) giữ 100% quyền điều phối khi `control_mode === "AUTO"`, Alarm & Telegram Notification (`T13`). |
@@ -25,7 +25,7 @@ Hệ thống hiện thực hoàn chỉnh 8/8 tính năng đề xuất (`F01--F08
 ```text
 [Khu canh tác / Node biên]
     ├── Cảm biến nhiệt ẩm RS485 Modbus RTU (UART2: TX=18, RX=21) & Soil (A0)
-    └── Slave Node ESP-NOW (YoloUNO / ESP32Dev) --[ESP-NOW 2.4 GHz, PMK/LMK]--> Master Node
+    └── Slave Node ESP-NOW (YoloUNO) --[ESP-NOW 2.4 GHz, PMK/LMK]--> Master Node
                                                                                       │
       ┌───────────────────────────────────────────────────────────────────────────────┘
       ▼
@@ -61,18 +61,18 @@ Hệ thống hiện thực hoàn chỉnh 8/8 tính năng đề xuất (`F01--F08
 - **LED trạng thái tích hợp trên mạch:** `GPIO 48`.
 - **Cổng nối PC Gateway:** Cắm trực tiếp vào cổng **Native USB Type-C** của YoloUNO.
 
-### 3.2. Slave Node (YoloUNO vs ESP32 DevKit)
+### 3.2. Slave Node (YoloUNO ESP32-S3)
 
-| Chức năng thiết bị | YoloUNO (`yolo_uno`) | ESP32 DevKit (`esp32dev`) | Ghi chú kỹ thuật |
-| :--- | :--- | :--- | :--- |
-| **Quạt thông gió (PWM)** | `GPIO 6` (cổng `D3--D4`, cặp `GPIO 7` giữ LOW) | `GPIO 18` | `0%`/`100%` xuất DC thuần; `1--99%` xuất PWM `analogWrite` |
-| **Máy bơm tưới 5 V** | `GPIO 8` (cổng `D5--D6`, cặp `GPIO 9` giữ LOW) | `GPIO 19` | Active HIGH (`RELAY_ACTIVE_LOW = false`) cho USB Pump Switch |
-| **Đèn Grow Light 4-LED RGB** | `GPIO 10` (cổng `D7`) | `GPIO 23` | NeoPixel WS2812B 4 LED, dò một lần lúc khởi động |
-| **Cảm biến độ ẩm đất** | `GPIO 1` (`A0`, ADC1) | `GPIO 34` | Đọc ADC 12-bit 0--4,095, nội suy 0--100% |
-| **Bus I2C (DHT20 / LCD)** | `SDA=11, SCL=12` | `SDA=21, SCL=22` | Tự nhận diện plug-and-play |
-| **Modbus RTU RS485** | `TX=18 (D9), RX=21 (D10)` | `TX=17, RX=16` | Hỗ trợ cảm biến không khí & đất RS485, tự gửi thay Master nếu Master chỉ gắn nguồn |
-| **Nút BOOT (xóa NVS)** | `GPIO 0` | `GPIO 0` | Nhấn giữ 3 s để xóa Flash NVS và tìm Master mới |
-| **LED trạng thái mạch** | `GPIO 48` | `GPIO 2` | Nhấp nháy nhanh: chưa ghép đôi; nhấp nháy chậm: đang trực tuyến |
+| Chức năng thiết bị | Chân GPIO trên YoloUNO (`yolo_uno`) | Ghi chú kỹ thuật |
+| :--- | :--- | :--- |
+| **Quạt thông gió (PWM)** | `GPIO 6` (cổng `D3--D4`, cặp `GPIO 7` giữ LOW) | `0%`/`100%` xuất DC thuần; `1--99%` xuất PWM `analogWrite` |
+| **Máy bơm tưới 5 V** | `GPIO 8` (cổng `D5--D6`, cặp `GPIO 9` giữ LOW) | Active HIGH (`RELAY_ACTIVE_LOW = false`) cho USB Pump Switch |
+| **Đèn Grow Light 4-LED RGB** | `GPIO 10` (cổng `D7`) | NeoPixel WS2812B 4 LED, dò một lần lúc khởi động |
+| **Cảm biến độ ẩm đất** | `GPIO 1` (`A0`, ADC1) | Đọc ADC 12-bit 0--4,095, nội suy 0--100% |
+| **Bus I2C (DHT20 / LCD)** | `SDA=11, SCL=12` | Tự nhận diện plug-and-play |
+| **Modbus RTU RS485** | `TX=18 (D9), RX=21 (D10)` | Hỗ trợ cảm biến không khí & đất RS485, tự gửi thay Master nếu Master chỉ gắn nguồn |
+| **Nút BOOT (xóa NVS)** | `GPIO 0` | Nhấn giữ 3 s để xóa Flash NVS và tìm Master mới |
+| **LED trạng thái mạch** | `GPIO 48` | Nhấp nháy nhanh: chưa ghép đôi; nhấp nháy chậm: đang trực tuyến |
 
 ---
 
@@ -137,9 +137,8 @@ typedef struct struct_greenhouse_msg {
 # 1. Nạp firmware Master Node (ESP32-S3 YoloUNO)
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d .\firmware\master_node -e yolo_uno -t upload
 
-# 2. Nạp firmware Slave Node (YoloUNO hoặc ESP32 DevKit)
+# 2. Nạp firmware Slave Node (ESP32-S3 YoloUNO)
 & "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d .\firmware\slave_node -e yolo_uno -t upload
-& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -d .\firmware\slave_node -e esp32dev -t upload
 
 # 3. Khởi chạy PC IoT Gateway kết nối CoreIOT
 python .\gateway\gateway_service.py

@@ -57,7 +57,9 @@ Kiểm tra cú pháp JS (\texttt{node --check}) & \textbf{EXIT 0} & Không có l
 
 \subsubsection{Kết quả đánh giá mô hình TinyML (\texttt{T04, T05})}
 
-Kết quả đo thực tế bằng \texttt{python tests/\allowbreak benchmark\_\allowbreak tinyml.py} trên mô hình \texttt{ai\_training/\allowbreak greenhouse\_\allowbreak model.tflite} với tập kiểm thử độc lập phân tầng $600$ mẫu ($200$ mẫu/lớp, tách biệt khỏi quá trình huấn luyện và \texttt{StandardScaler}) được tổng hợp tại Bảng~\ref{tab:tinyml_eval} và Ma trận nhầm lẫn (Bảng~\ref{tab:conf_matrix}).
+\begin{sloppypar}
+Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt{tests/}) trên tệp \texttt{greenhouse\_\allowbreak model.tflite} (thư mục \texttt{ai\_training/}) với tập kiểm thử độc lập phân tầng $600$ mẫu ($200$ mẫu/lớp, tách biệt hoàn toàn khỏi tập huấn luyện và bộ chuẩn hóa \texttt{StandardScaler}) được tổng hợp tại Bảng~\ref{tab:tinyml_eval} và Ma trận nhầm lẫn (Bảng~\ref{tab:conf_matrix}).
+\end{sloppypar}
 
 \begin{table}[H]
 \centering

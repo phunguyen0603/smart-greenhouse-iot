@@ -51,7 +51,7 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 \centering
 \scriptsize
 \renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{|L{5.9cm}|C{1.5cm}|Y|}
+\begin{tabularx}{\textwidth}{|L{5.65cm}|C{1.75cm}|Y|}
 \hline
 \textbf{Đường dẫn tệp quy ước} & \textbf{Trạng thái} & \textbf{Nội dung minh chứng cần chụp} \\
 \hline
@@ -69,7 +69,7 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 \hline
 \texttt{picture/demo\_local\_dashboard.png} & Chờ ảnh & Ảnh FastAPI local dashboard \texttt{http://localhost:8080} sau khi bật huy hiệu chủ quyền (\texttt{T10, N06}). \\
 \hline
-\texttt{picture/demo\_notification\_telegram.png} & Chờ ảnh & Ảnh chuông Notification Center và tin nhắn cảnh báo Telegram (\texttt{T13}). \\
+\texttt{picture/demo\_notification\_\allowbreak telegram.png} & Chờ ảnh & Ảnh chuông Notification Center và tin nhắn cảnh báo Telegram (\texttt{T13}). \\
 \hline
 \texttt{picture/demo\_ota\_update.png} & Chờ ảnh & Ảnh Serial log quá trình cập nhật ArduinoOTA $0\% \rightarrow 100\%$ đổi phiên bản (\texttt{T14}). \\
 \hline
@@ -82,7 +82,7 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 
 Tệp cấu hình mẫu được lưu tại \texttt{gateway/config.example.yaml} (không chứa Access Token thật):
 
-\begin{lstlisting}[caption={Nội dung tệp mẫu gateway/config.example.yaml (không chứa Access Token thật)}]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, aboveskip=3pt, belowskip=3pt, caption={Nội dung tệp mẫu gateway/config.example.yaml (không chứa Access Token thật)}]
 coreiot:
   broker: "app.coreiot.io"
   port: 1883

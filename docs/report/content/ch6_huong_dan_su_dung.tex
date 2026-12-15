@@ -63,7 +63,7 @@ smart-greenhouse-iot/
 
 \begin{enumerate}
     \item \textbf{Tải mã nguồn và cài đặt thư viện Python:}
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=3pt]
 git clone https://github.com/phunguyen0603/smart-greenhouse-iot.git
 cd smart-greenhouse-iot
 pip install -r gateway/requirements.txt
@@ -77,13 +77,13 @@ pip install -r gateway/requirements.txt
 
 \begin{enumerate}
     \item \textbf{Huấn luyện lại mô hình TinyML (nếu cập nhật tập dữ liệu):}
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=3pt]
 python ai_training/dataset_generator.py
 python ai_training/train_tinyml.py
 python tests/benchmark_tinyml.py
 \end{lstlisting}
     \item \textbf{Biên dịch và nạp firmware cho Master Node và Slave Node:} Đảm bảo đóng các phần mềm chiếm cổng COM (Tera Term, Serial Monitor) trước khi nạp.
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=3pt]
 # Nap Master Node (YoloUNO ESP32-S3)
 pio run -d firmware/master_node -e yolo_uno -t upload
 
@@ -95,7 +95,7 @@ pio run -d firmware/slave_node -e yolo_uno -t upload
     \begin{itemize}
         \item \textit{Bước 1:} Cấp nguồn Slave Node và cắm cáp USB-C Master Node vào PC. Kết nối Wi-Fi \texttt{SmartGreenhouse-AP} mở \texttt{http://192.168.4.1} để kiểm tra cảm biến và duyệt kết nạp Slave (nếu là lần đầu).
         \item \textit{Bước 2:} Mở 2 cửa sổ terminal tại thư mục gốc để chạy PC IoT Gateway và FastAPI Web Dashboard:
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=3pt]
 # Terminal 1: Khoi chay PC IoT Gateway (Serial <-> CoreIOT MQTT)
 python gateway/gateway_service.py
 
@@ -105,7 +105,7 @@ python gateway/web_app.py
         \item \textit{Bước 3:} Mở trình duyệt tại \texttt{http://localhost:8080} xác nhận 3 đèn trạng thái \textit{Gateway}, \textit{USB}, \textit{CoreIOT} chuyển xanh; kiểm tra huy hiệu \textit{Chủ quyền điều khiển} khi chuyển đổi giữa \texttt{THỦ CÔNG} và \texttt{TỰ ĐỘNG}.
     \end{itemize}
     \item \textbf{Chạy bộ kiểm thử tự động và đo độ trễ MQTT:}
-\begin{lstlisting}[language=bash]
+\begin{lstlisting}[language=bash, aboveskip=3pt, belowskip=3pt]
 python tests/test_greenhouse_os.py
 python tests/test_web_dashboard.py
 python tests/latency_tester.py   # Tat gateway_service.py truoc khi do RTT

@@ -1,92 +1,74 @@
-# DANH SÁCH PHẦN CỨNG & HƯỚNG DẪN VẬN HÀNH KHI CÓ MẠCH THẬT
-*(Đề tài: Smart Greenhouse – ESP32-S3 YoloUNO & CoreIOT)*
+# Danh sách phần cứng và hướng dẫn vận hành với mạch thật
+
+**Đề tài:** Trạm quan trắc và điều khiển nông nghiệp công nghệ cao (Smart Greenhouse -- ESP32-S3 YoloUNO & CoreIOT)
 
 ---
 
-## PHẦN 1: DANH SÁCH PHẦN CỨNG CHO TOÀN BỘ ASSIGNMENT
+## Phần 1: Danh sách phần cứng và phân bổ chân kết nối
 
-Dựa trên các chân GPIO, giao tiếp I2C và driver đã được lập trình sẵn trong mã nguồn (`firmware/master_node/include/global.h`, `sensor_lcd_task.cpp`), dưới đây là toàn bộ phần cứng cần chuẩn bị:
+Dựa trên phân bổ chân GPIO, chuẩn giao tiếp và driver hiện thực trong `firmware/master_node/include/global.h`, `firmware/slave_node/include/slave_config.h` và `firmware/shared/lib/RS485Sensor/`:
 
-| STT | Thiết bị / Linh kiện | Thông số / Chân kết nối trong code | Số lượng | Vai trò trong hệ thống |
+| STT | Thiết bị / linh kiện | Chân kết nối trong mã nguồn | Số lượng | Vai trò trong hệ thống |
 | :-: | :--- | :--- | :-: | :--- |
-| **1** | **Board YoloUNO (ESP32-S3)** | Wi-Fi, BLE, USB-C, 8MB Flash, tích hợp sẵn `LED_PIN (GPIO 48)` & `NeoPixel (GPIO 45)` | **2** *(hoặc 1 nếu demo luân phiên)* | • **Board 1:** Chạy Firmware chính (`T04`, `T06`, `T07`, `T14`) nối với PC Gateway.<br>• **Board 2:** Chạy Firmware Slave Node làm Node nhận/chấp hành **ESP-NOW (`T06`)**. |
-| **2** | **Cảm biến nhiệt độ & độ ẩm DHT20** | Giao tiếp I2C (`SDA: GPIO 11`, `SCL: GPIO 12`) | **1–2** | Đo nhiệt độ & độ ẩm không khí cho Master/Slave Node. |
-| **3** | **Màn hình LCD 16x2 I2C** | Giao tiếp I2C, địa chỉ **`0x21`** (`33` theo chuẩn Lab 3), nối chung bus `GPIO 11, 12` | **1** | Hiển thị tại chỗ: Nhiệt độ (`T`), Độ ẩm (`H`), `VPD` và nhãn TinyML (`OPT`/`DRY`/`MLD`). |
-| **4** | **Cáp USB Type-C truyền dữ liệu** | **Bắt buộc là cáp Data** *(không dùng cáp chỉ sạc 2 dây)* | **2** | Nạp firmware và truyền Serial JSON (`115200 baud`) lên PC Gateway. |
-| **5** | **Dây nối / Chia cổng I2C (Grove / Breadboard)** | Dây 4-pin PH2.0 (Grove) hoặc dây DuPont + 1 breadboard mini | **1 bộ** | Chia chung chân `GPIO 11 (SDA)`, `GPIO 12 (SCL)`, nguồn (`3.3V`/`5V`), `GND` cho DHT20 và LCD 16x2. |
-| **6** | **Relay 5V + Quạt mini + Bơm mini 5V** *(Tùy chọn mở rộng)* | Kết nối GPIO điều khiển qua Relay | **1 bộ** | Minh họa cơ cấu chấp hành quay thật khi bấm Switch; nếu không mua thêm thì dùng sẵn **LED (`GPIO 48`)** và **NeoPixel (`GPIO 45`)** trên mạch để demo bật/tắt. |
-| **7** | **PC / Laptop cá nhân** | Windows / Linux, có Wi-Fi & cổng USB | **1** | Đóng vai trò **IoT Gateway (`T08`, `T09`, `T10`, `T15`, `N01`)**. |
+| **1** | **Bo mạch YoloUNO (ESP32-S3)** | Wi-Fi, ESP-NOW, USB-C CDC, I2C, UART2, LED `GPIO 48` | **2** | **Board 1 (Master Node):** TinyML (`T04`), Web AP (`T07`), OTA (`T14`), cầu nối USB CDC.<br>**Board 2 (Slave Node):** Chấp hành và cảm biến biên qua ESP-NOW (`T06`). |
+| **2** | **Cảm biến nhiệt ẩm DHT20** | I2C (`SDA = GPIO 11`, `SCL = GPIO 12`, địa chỉ `0x38`) | **1--2** | Đo nhiệt độ và độ ẩm không khí nội bộ trên Master/Slave Node. |
+| **3** | **Cảm biến nhiệt ẩm công nghiệp Modbus RS485 + module UART--RS485 (`T02`)** | UART2 (`TX = GPIO 18 / D9`, `RX = GPIO 21 / D10`), ưu tiên Modbus ID `0x04` | **1** | Đầu dò công nghiệp chống ẩm; driver tự quét 9,600/4,800 baud và tự đảo chân TX/RX. |
+| **4** | **Màn hình LCD $16\times 2$ I2C** | I2C (`0x21` / `0x27` / `0x3F`), chung bus `GPIO 11, 12` | **1** | Hiển thị $T$, $RH$, VPD và nhãn TinyML (`OPT`/`DRY`/`MLD`) tại chỗ. |
+| **5** | **Cảm biến độ ẩm đất analog** | Analog ADC1 (`A0 / GPIO 1`) | **1** | Đo độ ẩm giá thể 12-bit, tự nhận diện cắm/rút qua pull-up/pull-down. |
+| **6** | **Quạt PWM, máy bơm 5 V, đèn Grow Light 4-LED RGB** | Cách ly cổng Grove: Quạt `D3--D4` (`GPIO 6/7`), Bơm `D5--D6` (`GPIO 8/9`), Đèn `D7` (`GPIO 10`) | **1 bộ** | Cơ cấu chấp hành thực tế trên cả Master và Slave (tránh xung chéo chân). |
+| **7** | **Cáp USB Type-C truyền dữ liệu** | Cáp dữ liệu chuẩn (hỗ trợ USB CDC) | **2** | Nạp firmware và truyền Serial JSON (`115,200 baud`) lên PC Gateway. |
+| **8** | **PC / laptop cá nhân** | Windows / Linux, Wi-Fi & cổng USB | **1** | Vận hành PC IoT Gateway (`T08`, `T09`, `T10`, `T15`, `N01`, `N06`). |
 
 ---
 
-## PHẦN 2: HƯỚNG DẪN TỪNG BƯỚC KHI CÓ PHẦN CỨNG TRÊN TAY
+## Phần 2: Quy trình đấu nối và vận hành từng bước
 
-Khi đã cầm phần cứng trong tay, bạn thực hiện đúng theo **5 bước** sau:
+### Bước 1: Đấu nối phần cứng đúng cổng cách ly
 
-### Bước 1: Đấu nối dây phần cứng
-1. Nối **DHT20** và **LCD 16x2 I2C** chung vào cổng I2C của YoloUNO:
-   * `SDA` $\to$ **`GPIO 11`**
-   * `SCL` $\to$ **`GPIO 12`**
-   * `VCC` $\to$ `3.3V` (cho DHT20) / `5V` (cho LCD 16x2 — *kiểm tra kỹ điện áp ghi ở mặt sau LCD*)
-   * `GND` $\to$ **`GND`**
-2. Cắm mạch YoloUNO vào cổng USB của máy tính.
-3. Mở **Device Manager $\to$ Ports (COM & LPT)** để xem số cổng COM vừa nhận (ví dụ `COM3`, `COM5`) và cập nhật vào mục `serial.port` trong file `gateway/config.yaml` *(hoặc giữ `auto_detect: true`, phần mềm sẽ tự dò)*.
+1. Nối **DHT20** và **LCD $16\times 2$ I2C** chung vào bus I2C (`SDA = GPIO 11`, `SCL = GPIO 12`, nguồn `3.3 V`/`5 V`, `GND`).
+2. Nếu dùng **cảm biến RS485 (`T02`)**, nối module UART--RS485 vào cổng `D9--D10` (`TX = GPIO 18`, `RX = GPIO 21`) và cấp nguồn ngoài `5 V`/`12 V` cho đầu dò theo thông số nhà sản xuất.
+3. Cắm các cơ cấu chấp hành vào đúng cổng riêng biệt: Quạt PWM vào `D3--D4`, Máy bơm USB Switch vào `D5--D6`, Đèn 4-LED RGB NeoPixel vào `D7`.
+4. Cắm bo mạch Master YoloUNO vào cổng USB của máy tính và kiểm tra cổng COM trong Device Manager (`COM3`, `COM5`, ...).
 
----
+### Bước 2: Biên dịch và nạp firmware cho Master và Slave
 
-### Bước 2: Biên dịch và Nạp Firmware lên YoloUNO
-*(Lưu ý: Tắt `gateway_service.py` trước khi nạp để không bị chiếm cổng COM).*
+Đóng toàn bộ `gateway_service.py` và Serial Monitor trước khi nạp. Tại thư mục gốc `D:\BK\HK261\IoT\Assignment`, chạy:
 
-Mở PowerShell tại thư mục gốc `D:\BK\HK261\IoT\Assignment` và chạy:
 ```powershell
-cd firmware\master_node
-& "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe" run -e yolo_uno -t upload
+$pio = "$env:USERPROFILE\.platformio\penv\Scripts\pio.exe"
+
+# Nạp Master Node (ESP32-S3 YoloUNO)
+& $pio run -d .\firmware\master_node -e yolo_uno -t upload
+
+# Nạp Slave Node (YoloUNO hoặc ESP32 DevKit)
+& $pio run -d .\firmware\slave_node -e yolo_uno -t upload
 ```
 
-**Kiểm tra ngay sau khi nạp xong:**
-* **LCD 16x2:** Sáng đèn và hiển thị `T:..C  H:..%` ở dòng 1, `VPD:.. AI:OPT` ở dòng 2.
-* **NeoPixel (`GPIO 45`):** Đổi màu theo trạng thái TinyML (Xanh lá = `OPTIMAL`, Cam = `HEAT STRESS`, Tím = `MOLD RISK`).
-* **Webserver cục bộ (`T07`):** Dùng điện thoại/laptop kết nối Wi-Fi **`SmartGreenhouse-AP`** (mật khẩu `12345678`), mở trình duyệt truy cập **`192.168.4.1`** để xem thông số và chụp ảnh minh chứng.
+Kiểm tra ngay sau khi nạp:
+- **LCD $16\times 2$:** Hiển thị `T:..C  H:..%` ở dòng 1 và `VPD:.. AI:OPT` ở dòng 2.
+- **Webserver cục bộ (`T07`):** Kết nối Wi-Fi `SmartGreenhouse-AP` (không mật khẩu), mở `http://192.168.4.1` để xem thông số và duyệt kết nạp Slave mới.
 
----
+### Bước 3: Khởi chạy PC IoT Gateway và Local Dashboard
 
-### Bước 3: Chạy IoT Gateway kết nối mạch thật (`T08`)
-Quay về thư mục gốc `D:\BK\HK261\IoT\Assignment` và chạy:
 ```powershell
-python gateway/gateway_service.py
+# Terminal 1: Cầu nối Serial <-> CoreIOT MQTT
+python .\gateway\gateway_service.py
+
+# Terminal 2: Giao diện FastAPI Local Dashboard (http://localhost:8080)
+python .\gateway\web_app.py
 ```
-* **Quan sát Terminal:** Thấy dòng `[Gateway Serial] Connected to ESP32 on COM...` là Gateway đã nhận dữ liệu JSON thật từ YoloUNO và tự động đẩy lên Dashboard CoreIOT.
-* **Test thực tế:**
-  * Thử hà hơi hoặc dùng máy sấy làm nóng nhẹ cảm biến DHT20 $\to$ Nhiệt độ/độ ẩm trên LCD và Dashboard CoreIOT cùng tăng $\to$ RuleChain kích hoạt Alarm và Notification tự động.
-  * Bấm nút **`Grow Light`** trên Dashboard CoreIOT $\to$ Đèn LED trên chân `GPIO 48` của mạch sẽ bật/tắt theo.
 
----
+- Khi Terminal 1 báo `[Gateway Serial] Connected to ESP32 on COM...`, dữ liệu thật đang được đồng bộ hai chiều với CoreIOT.
+- Ở chế độ `THỦ CÔNG` (`MANUAL`), thao tác bật/tắt quạt, bơm, đèn trên `http://localhost:8080`, CoreIOT Dashboard hoặc `http://192.168.4.1` tác động trực tiếp xuống mạch.
+- Ở chế độ `TỰ ĐỘNG` (`AUTO_CLOUD`), CoreIOT RuleChain giữ 100% quyền điều phối bật/tắt quạt và bơm khi vi khí hậu vượt ngưỡng.
 
-### Bước 4: Test chế độ Đồng bộ Gateway & Lưu đệm Offline (`T15`)
-*(Thực hiện bước này để lấy trọn 2.0 điểm mã `T15` và quay video minh chứng).*
+### Bước 4: Kiểm thử đồng bộ Gateway và lưu đệm ngoại tuyến (`T15`)
 
-1. Trên web **CoreIOT**: Vào `Entities` $\to$ `Devices` $\to$ `Greenhouse_Gateway_PC` $\to$ bấm Edit (cây bút chì) $\to$ bật công tắc **`Is gateway`** thành **ON** $\to$ Save.
-2. Mở `gateway/config.yaml`, sửa dòng:
-   ```yaml
-   gateway_sync:
-     enabled: true
-   ```
-3. Chạy lại `python gateway/gateway_service.py`:
-   * CoreIOT sẽ tự động sinh ra thiết bị con **`YoloUNO_Node1`** (gắn sẵn `Greenhouse_Profile`).
-   * **Test ngắt mạng (Offline Buffering):** Tắt Wi-Fi máy tính trong 1–3 phút $\to$ Terminal báo `[Offline Buffer] Mất mạng - Đã lưu vào SQLite (Tổng gói chờ đồng bộ: ...)`. Bật Wi-Fi lại $\to$ Terminal tự động báo `[Offline Sync] Đã đồng bộ bù thành công ... gói tin!`. *(Chụp màn hình log này làm minh chứng Chương 3 & Chương 4).*
-   * **Cập nhật Dashboard cho chế độ `T15`:** Vào Dashboard $\to$ `Aliases` $\to$ đổi `Greenhouse_Device` sang `YoloUNO_Node1` (và chuyển Owner của `YoloUNO_Node1` sang `Public` nếu dùng Public Link).
+1. Trên `app.coreiot.io`, mở `Entities -> Devices -> Greenhouse_Gateway_PC`, bật `Is gateway = ON`.
+2. Trong `gateway/config.yaml`, đặt `gateway_sync.enabled: true` và khởi động lại `gateway_service.py`.
+3. Ngắt Wi-Fi PC trong 1--3 phút để kiểm tra SQLite WAL offline buffer tích lũy gói tin; bật Wi-Fi trở lại và quan sát log `[Offline Sync]` đồng bộ bù 100% gói tin lên `YoloUNO_Node1`.
 
----
+### Bước 5: Đo đạc kiểm chứng Chương 4 và nạp OTA (`T14`)
 
-### Bước 5: Chạy đo đạc Chương 4 & Hoàn thiện các minh chứng còn lại
-1. **Đo độ trễ mạng thật (`tests/latency_tester.py`):**
-   * Nhớ nhấn `Ctrl + C` **tắt `gateway_service.py` trước** để tránh xung đột Access Token trên CoreIOT.
-   * Chạy lệnh:
-     ```powershell
-     python tests/latency_tester.py
-     ```
-   * Copy kết quả `Average Latency`, `Min / Max` điền vào **Bảng 4.2.2** trong `BaoCao_KhungChuan_SmartGreenhouse.md`.
-2. **Test Local Dashboard (`T10`) & Trợ lý ảo LLM (`N01`):**
-   * Chạy giao diện cục bộ (FastAPI Web Dashboard): `python gateway/web_app.py`
-   * Test Trợ lý ảo LLM: `python gateway/llm_assistant.py`
-3. **Cập nhật Firmware OTA (`T14`):** Sửa phiên bản `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h` từ `"1.0.0"` thành `"1.0.1"`, nạp qua Wi-Fi bằng ArduinoOTA trong PlatformIO và quay lại log Serial tiến trình `[OTA] Progress: 100% -> Rebooting...`.
+1. Tắt `gateway_service.py` trước khi đo độ trễ MQTT (`tests/latency_tester.py`) để tránh tranh chấp Access Token trên CoreIOT.
+2. Để nạp OTA qua Wi-Fi (`T14`), tăng `FIRMWARE_VERSION` trong `firmware/master_node/include/ota_service.h`, kết nối Wi-Fi `SmartGreenhouse-AP` và chạy `espota.py` tới `192.168.4.1:3232`.

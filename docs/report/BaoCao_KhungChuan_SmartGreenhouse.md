@@ -23,8 +23,6 @@
 | **Video demo (thư mục Google Drive)** | https://drive.google.com/drive/folders/1Ux9WegBjPh6y4vEQRrVT6CqOSfVxE1wv |
 | **Tệp video demo trực tiếp** | https://drive.google.com/file/d/1YvzFT9I-YzrU6-TagG-x5E0Qs-r3up7Y/view (`Assignment_IoT_Demo_SmartGreenhouse.mp4`, 383.2 MB) |
 | **Dashboard CoreIOT (public link)** | https://app.coreiot.io/dashboard/67d278a0-e4bb-11f1-9e5a-0bef1c51c7aa?publicId=63a02680-cc86-11f1-93c2-abfd9e7a28d9 |
-| **Sơ đồ kiến trúc & luồng (FigJam)** | https://www.figma.com/board/NO93jbouR3lLngWmrA8S16 |
-| **Ngày nộp** | `15/12/2026` |
 
 ---
 

@@ -6,11 +6,11 @@
 
 ## Nhóm thực hiện và liên kết nộp bài
 
-| STT | Họ và tên | MSSV | Email | Vai trò chính |
-| :-: | :--- | :-: | :--- | :--- |
-| 1 | Nguyễn Hoàng Minh Phú | 2312655 | `phu.nguyenhoangminh@hcmut.edu.vn` | Kiến trúc hệ thống, PC IoT Gateway (`T08`, `T15`), Gateway AI (`T09`), FastAPI OS (`T10`, `N06`), CoreIOT (`T11--T13`), QA |
-| 2 | Lê Thanh Phong | 2312618 | `phong.le2701@hcmut.edu.vn` | Phần cứng YoloUNO, Modbus RS485 (`T02`), DHT20/LCD, ESP-NOW (`T06`), Web AP (`T07`), quay demo & tài liệu |
-| 3 | Cao Quang Đôn | 2310752 | `caoquangddon5@gmail.com` | Bộ dữ liệu & huấn luyện TinyML (`T05`), suy luận trên ESP32-S3 (`T04`), ArduinoOTA (`T14`), trợ lý Gemini LLM (`N01`) |
+| STT | Họ và tên | MSSV | Lớp | Email | Vai trò chính |
+| :-: | :--- | :-: | :-: | :--- | :--- |
+| 1 | Nguyễn Hoàng Minh Phú | 2312655 | L02 | `phu.nguyenhoangminh@hcmut.edu.vn` | Kiến trúc hệ thống, PC IoT Gateway (`T08`, `T15`), Gateway AI (`T09`), FastAPI OS (`T10`, `N06`), CoreIOT (`T11--T13`), QA |
+| 2 | Lê Thanh Phong | 2312618 | L02 | `phong.le2701@hcmut.edu.vn` | Phần cứng YoloUNO, Modbus RS485 (`T02`), DHT20/LCD, ESP-NOW (`T06`), Web AP (`T07`), quay demo & tài liệu |
+| 3 | Cao Quang Đôn | 2310752 | L01 | `caoquangddon5@gmail.com` | Bộ dữ liệu & huấn luyện TinyML (`T05`), suy luận trên ESP32-S3 (`T04`), ArduinoOTA (`T14`), trợ lý Gemini LLM (`N01`) |
 
 - **Kho mã nguồn GitHub:** https://github.com/phunguyen0603/smart-greenhouse-iot
 - **Báo cáo kỹ thuật hoàn chỉnh (LaTeX PDF):** [docs/report/main.pdf](docs/report/main.pdf)

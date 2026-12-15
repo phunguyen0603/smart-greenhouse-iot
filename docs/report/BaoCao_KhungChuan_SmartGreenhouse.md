@@ -4,13 +4,13 @@
 
 **Đề tài:** Hệ thống quan trắc và điều khiển nông nghiệp công nghệ cao (Smart Greenhouse) dựa trên TinyML, IoT Gateway và nền tảng CoreIOT  
 **Giảng viên hướng dẫn:** TS. Lê Trọng Nhân (`trongnhanle@hcmut.edu.vn`)  
-**Lớp:** `[Mã lớp]` -- **Nhóm:** `[Mã nhóm]` *(Học kỳ HK261 -- Năm học 2025--2026)*
+**Lớp:** L01, L02 *(Học kỳ HK261 -- Năm học 2025--2026)*
 
-| STT | Họ và tên | MSSV | Email |
-| :-: | :--- | :-: | :--- |
-| 1 | Nguyễn Hoàng Minh Phú | 2312655 | `phu.nguyenhoangminh@hcmut.edu.vn` |
-| 2 | Lê Thanh Phong | 2312618 | `phong.le2701@hcmut.edu.vn` |
-| 3 | Cao Quang Đôn | 2310752 | `caoquangddon5@gmail.com` |
+| STT | Họ và tên | MSSV | Lớp | Email |
+| :-: | :--- | :-: | :-: | :--- |
+| 1 | Nguyễn Hoàng Minh Phú | 2312655 | L02 | `phu.nguyenhoangminh@hcmut.edu.vn` |
+| 2 | Lê Thanh Phong | 2312618 | L02 | `phong.le2701@hcmut.edu.vn` |
+| 3 | Cao Quang Đôn | 2310752 | L01 | `caoquangddon5@gmail.com` |
 
 ---
 

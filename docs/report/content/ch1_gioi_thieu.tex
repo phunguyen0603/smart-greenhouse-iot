@@ -6,8 +6,8 @@ Trong bối cảnh biến đổi khí hậu và nhu cầu nâng cao năng suất
 
 Theo các nghiên cứu chuẩn về nông nghiệp trong môi trường kiểm soát (CEA) của Tổ chức Lương thực và Nông nghiệp Liên Hợp Quốc (FAO) \cite{fao2013} và tổng quan của Shamshiri cùng cộng sự \cite{shamshiri2018}, việc đánh giá sức khỏe cây trồng chỉ dựa trên hai ngưỡng rời rạc của nhiệt độ ($T$) hoặc độ ẩm ($RH$) là chưa đầy đủ. Đại lượng vật lý phản ánh chính xác nhất lực hút thoát hơi nước qua khí khổng của lá cây là \textbf{độ hụt áp suất hơi nước (VPD -- Vapor Pressure Deficit)}, được tính theo công thức Tetens:
 \begin{equation}
-\text{SVP}(T) = 0.61078 \cdot \exp\!\left(\frac{17.27 \cdot T}{T + 237.3}\right), \qquad
-\text{VPD}(T, RH) = \text{SVP}(T) \cdot \left(1 - \frac{RH}{100}\right) \quad (\text{kPa})
+\text{SVP}(T) = 0.61078 \cdot \exp\!\left(\frac{17.27 \cdot T}{T + 237.3}\right), \quad
+\text{VPD}(T, RH) = \text{SVP}(T) \cdot \left(1 - \frac{RH}{100}\right)\;(\text{kPa})
 \label{eq:vpd}
 \end{equation}
 Khi $\text{VPD} \in [0.45,\; 1.80]\,\text{kPa}$ (tùy hồ sơ từng loại cây, ví dụ dâu tây tối ưu trong $[0.7,\; 1.1]\,\text{kPa}$), quá trình quang hợp và vận chuyển dinh dưỡng diễn ra cân bằng. Ngược lại, $\text{VPD} > 1.80\,\text{kPa}$ kéo dài khiến cây bị căng thẳng thoát hơi nước (sốc nhiệt hoặc khô hạn), còn $\text{VPD} < 0.45\,\text{kPa}$ làm ngưng trệ thoát hơi nước và làm tăng mạnh nguy cơ nấm bệnh \cite{shamshiri2018}.
@@ -32,14 +32,16 @@ Xuất phát từ các vấn đề thực tế trên, nhóm đề xuất thiết
     \item \textbf{Nhóm giải pháp 4 -- Kiến trúc hybrid edge-cloud kết hợp AI (TinyML trên MCU + Gateway AI) \cite{warden2019, tb_docs}:} Triển khai suy luận học máy siêu nhẹ xuống vi điều khiển (lớp Things) kết hợp Gateway lưu đệm ngoại tuyến và Rule Engine đám mây (lớp Collect). Tuy nhiên, nhiều nghiên cứu mẫu chưa giải quyết triệt để cơ chế phân quyền điều khiển duy nhất giữa đám mây và biên, cũng như chưa tích hợp trợ lý mô hình ngôn ngữ lớn (LLM) để chuyển hóa dữ liệu cảm biến thành khuyến nghị nông học trực quan.
 \end{itemize}
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{So sánh đề tài Smart Greenhouse với các nhóm giải pháp liên quan}
 \label{tab:related_works}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|L{2.8cm}|C{2.0cm}|C{2.1cm}|C{2.35cm}|C{2.05cm}|Y|}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|L{2.85cm}|L{2.1cm}|L{2.15cm}|L{2.35cm}|L{2.05cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Giải pháp} & \textbf{Cảm biến \& chuẩn bus} & \textbf{Trí tuệ nhân tạo (AI)} & \textbf{Vận hành khi mất mạng} & \textbf{Mở rộng đa node} & \textbf{Hạn chế chính / Điểm nổi bật} \\
 \hline
 Bộ điều khiển ngưỡng tĩnh truyền thống & Cảm biến đơn lẻ, analog & Không & Có (ngưỡng cứng) & Khó (đi dây điểm--điểm) & Không giám sát từ xa, không có VPD và lịch sử. \\
@@ -71,14 +73,16 @@ Hệ thống thương mại (Priva / Hoogendoorn) & Chuẩn công nghiệp RS485
 
 Toàn bộ yêu cầu nghiệp vụ của hệ thống được chuẩn hóa thành \textbf{8 nhóm tính năng định danh (\texttt{F01}--\texttt{F08})} trình bày tại Bảng~\ref{tab:features} để tham chiếu xuyên suốt từ Chương~2 đến Chương~5.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Danh sách tính năng đề xuất của hệ thống Smart Greenhouse}
 \label{tab:features}
 \footnotesize
-\renewcommand{\arraystretch}{1.2}
-\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|L{3.5cm}|C{1.8cm}|}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|L{3.35cm}|C{1.9cm}|}
 \hline
+\tblheadrow
 \textbf{Mã} & \textbf{Mô tả cụ thể tính năng (có thể kiểm chứng)} & \textbf{Thiết bị thực hiện} & \textbf{Mức ưu tiên} \\
 \hline
 \textbf{F01} & Đo nhiệt độ, độ ẩm không khí qua I2C DHT20 và/hoặc cảm biến công nghiệp Modbus RTU RS485 (tự dò ưu tiên ID \texttt{0x04}, kiểm tra CRC-16), đo độ ẩm đất analog, lọc nhiễu 2 tầng Median-5 + EMA ($\alpha = 0.25$) chu kỳ $2\,\text{s}$ và hiển thị LCD $16\times 2$ I2C. & Master YoloUNO \& Slave Node & Bắt buộc \\

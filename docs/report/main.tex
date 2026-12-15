@@ -7,8 +7,10 @@
 \usepackage{float}
 \usepackage{adjustbox}
 \usepackage{indentfirst}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
 \usepackage{titlesec}
+\usepackage[section]{placeins}
+\usepackage{needspace}
 \usepackage{caption}
 \usepackage{subcaption}
 \usepackage{listings}
@@ -38,11 +40,28 @@
 \definecolor{bkwarn}{RGB}{180, 83, 9}
 \definecolor{bkred}{RGB}{185, 28, 28}
 \definecolor{bkgreen}{RGB}{21, 128, 61}
+\definecolor{tblhead}{RGB}{232, 240, 254}
+\definecolor{tblsub}{RGB}{243, 246, 251}
+\definecolor{imgborder}{RGB}{203, 213, 225}
+\newcommand{\tblheadrow}{\rowcolor{tblhead}[\dimexpr\tabcolsep-0.3pt\relax][\dimexpr\tabcolsep-0.3pt\relax]}
+\newcommand{\tblsubrow}{\rowcolor{tblsub}[\dimexpr\tabcolsep-0.3pt\relax][\dimexpr\tabcolsep-0.3pt\relax]}
 
-\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
-\newcolumntype{C}[1]{>{\centering\arraybackslash}p{#1}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}m{#1}}
+\newcolumntype{C}[1]{>{\centering\arraybackslash}m{#1}}
+\newcolumntype{R}[1]{>{\raggedleft\arraybackslash}m{#1}}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \newcolumntype{Z}{>{\centering\arraybackslash}X}
+\renewcommand{\tabularxcolumn}[1]{m{#1}}
+\setlength{\extrarowheight}{2pt}
+\setlength{\arrayrulewidth}{0.5pt}
+
+\numberwithin{figure}{section}
+\numberwithin{table}{section}
+\numberwithin{equation}{section}
+
+\setlength{\floatsep}{10pt plus 2pt minus 2pt}
+\setlength{\textfloatsep}{12pt plus 2pt minus 2pt}
+\setlength{\intextsep}{10pt plus 2pt minus 2pt}
 
 \titleformat{\section}
     {\Large\bfseries\color{bkblue}}
@@ -61,8 +80,9 @@
 \captionsetup{
     font=small,
     labelfont=bf,
-    labelsep=colon,
+    labelsep=period,
     justification=centering,
+    skip=6pt
 }
 
 \lstdefinestyle{iotcode}{
@@ -106,7 +126,7 @@
     \end{tabular}%
 }
 \fancyfoot[L]{\footnotesize\ttfamily Bài tập lớn -- Phát triển Ứng dụng IoT (CO3037) -- HK261}
-\fancyfoot[R]{\footnotesize\ttfamily Trang \thepage/\pageref*{LastPage}}
+\fancyfoot[R]{\footnotesize\ttfamily Trang \thepage}
 
 \hypersetup{
     pdftitle={Smart Greenhouse IoT - He thong Quan trac va Dieu khien Nong nghiep Cong nghe cao},
@@ -116,7 +136,7 @@
 % Khung chen anh demo thong minh: tu dong chen anh neu ton tai, nguoc lai hien khung placeholder
 \newcommand{\demoimagebox}[3]{%
     \IfFileExists{#1}{%
-        \includegraphics[width=0.95\linewidth,height=5.4cm,keepaspectratio]{#1}%
+        {\setlength{\fboxsep}{2pt}\fcolorbox{imgborder}{white}{\includegraphics[width=0.92\linewidth,height=7.4cm,keepaspectratio]{#1}}}%
     }{%
         \begin{tikzpicture}
             \draw[dashed, thick, bkblue!60, rounded corners=4pt, fill=light-gray] (0,0) rectangle (12.4,4.2);
@@ -131,7 +151,7 @@
 
 \newcommand{\demoimageboxsmall}[3]{%
     \IfFileExists{#1}{%
-        \includegraphics[width=0.96\linewidth,height=4.8cm,keepaspectratio]{#1}%
+        {\setlength{\fboxsep}{2pt}\fcolorbox{imgborder}{white}{\includegraphics[width=0.95\linewidth,height=5.2cm,keepaspectratio]{#1}}}%
     }{%
         \begin{tikzpicture}
             \draw[dashed, thick, bkblue!60, rounded corners=4pt, fill=light-gray] (0,0) rectangle (7.4,4.2);
@@ -159,13 +179,16 @@
 \setcounter{page}{1}
 \input{content/frontmatter_info}
 \clearpage
-\tableofcontents
+{\linespread{1.05}\selectfont
+\setlength{\parskip}{1pt}
+\tableofcontents}
 \clearpage
 \input{content/acronyms}
 \clearpage
 
 \pagenumbering{arabic}
 \setcounter{page}{1}
+\fancyfoot[R]{\footnotesize\ttfamily Trang \thepage/\pageref*{LastPage}}
 
 \input{content/ch1_gioi_thieu}
 \clearpage

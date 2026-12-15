@@ -4,14 +4,16 @@
 
 Sau quá trình thiết kế, hiện thực và kiểm thử liên tục, nhóm đã hoàn thiện toàn bộ \textbf{8/8 nhóm tính năng đề xuất (\texttt{F01}--\texttt{F08})} (Bảng~\ref{tab:completion_summary}), đáp ứng trọn vẹn \textbf{13 yếu tố công nghệ cốt lõi} (\texttt{T02, T04--T15}, tổng $14.0$ điểm, đạt trần $8.0/8.0$) và \textbf{2 tính năng nâng cao} (\texttt{N01, N06}, tổng $2.0$ điểm, đạt trần $1.0/1.0$). Hệ thống vận hành ổn định từ tầng cảm biến vật lý (I2C DHT20, Modbus RTU RS485, analog soil), tầng mạng không dây ESP-NOW plug-and-play, tầng PC IoT Gateway (FastAPI + SQLite WAL + phân quyền \texttt{MANUAL}/\texttt{AUTO\_CLOUD}) đến nền tảng đám mây CoreIOT (Dashboard, RuleChain giữ $100\%$ quyền tự động, Notification) và trợ lý nông học Google Gemini LLM.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Tổng kết mức độ hoàn thành các tính năng so với đề xuất ở Mục 1.4}
 \label{tab:completion_summary}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|C{2.4cm}|C{2.2cm}|}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|C{2.8cm}|C{2.2cm}|}
 \hline
+\tblheadrow
 \textbf{Mã} & \textbf{Tính năng hệ thống} & \textbf{Mã công nghệ} & \textbf{Trạng thái} \\
 \hline
 \textbf{F01} & Đọc DHT20 I2C, Modbus RS485 (ID \texttt{0x04}), độ ẩm đất, lọc Median-5 + EMA \& LCD & \texttt{T02} & \textbf{Hoàn thành} \\

@@ -4,9 +4,11 @@
 \begin{table}[H]
 \centering
 \small
-\renewcommand{\arraystretch}{1.25}
-\begin{tabularx}{\textwidth}{|L{5.2cm}|Y|}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.28}
+\begin{tabularx}{\textwidth}{|L{4.35cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Hạng mục} & \textbf{Đường dẫn / Thông tin} \\
 \hline
 \textbf{Kho mã nguồn GitHub} & \url{https://github.com/phunguyen0603/smart-greenhouse-iot} \\
@@ -30,18 +32,20 @@
 \begin{table}[H]
 \centering
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|C{0.9cm}|L{3.55cm}|C{2.15cm}|Y|C{1.55cm}|}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|C{0.8cm}|L{4.45cm}|C{1.45cm}|C{0.8cm}|Y|C{1.35cm}|}
 \hline
-\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV (Lớp)} & \textbf{Công việc phụ trách} & \textbf{Đóng góp} \\
+\tblheadrow
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Lớp} & \textbf{Công việc phụ trách} & \textbf{Đóng góp} \\
 \hline
-1 & Nguyễn Hoàng Minh Phú & 2312655 (L02) & Kiến trúc hệ thống hybrid edge-cloud, PC IoT Gateway (\texttt{T08}, \texttt{T15}), Gateway AI dự báo 60 phút (\texttt{T09}), FastAPI local dashboard \& ghi nhận sự kiện (\texttt{T10}, \texttt{N06}), cơ chế đơn chủ quyền điều khiển, dashboard \& RuleChain CoreIOT (\texttt{T11}, \texttt{T12}, \texttt{T13}), kịch bản kiểm thử tự động Chương~4. & \textbf{34\%} \\
+1 & Nguyễn Hoàng Minh Phú & 2312655 & L02 & Kiến trúc hệ thống hybrid edge-cloud, PC IoT Gateway (\texttt{T08}, \texttt{T15}), Gateway AI dự báo 60 phút (\texttt{T09}), FastAPI local dashboard \& ghi nhận sự kiện (\texttt{T10}, \texttt{N06}), cơ chế đơn chủ quyền điều khiển, dashboard \& RuleChain CoreIOT (\texttt{T11}, \texttt{T12}, \texttt{T13}), kịch bản kiểm thử tự động Chương~4. & \textbf{34\%} \\
 \hline
-2 & Lê Thanh Phong & 2312618 (L02) & Thiết kế và đấu nối phần cứng Master/Slave YoloUNO, cảm biến công nghiệp Modbus RS485 (\texttt{T02}), cảm biến DHT20 I2C \& LCD, cách ly cổng Grove quạt/bơm/đèn grow light, giao tiếp ESP-NOW (\texttt{T06}), webserver cục bộ AP + Captive Portal (\texttt{T07}), quay demo \& tài liệu. & \textbf{33\%} \\
+2 & Lê Thanh Phong & 2312618 & L02 & Thiết kế và đấu nối phần cứng Master/Slave YoloUNO, cảm biến công nghiệp Modbus RS485 (\texttt{T02}), cảm biến DHT20 I2C \& LCD, cách ly cổng Grove quạt/bơm/đèn grow light, giao tiếp ESP-NOW (\texttt{T06}), webserver cục bộ AP + Captive Portal (\texttt{T07}), quay demo \& tài liệu. & \textbf{33\%} \\
 \hline
-3 & Cao Quang Đôn & 2310752 (L01) & Xây dựng và hiệu chuẩn bộ dữ liệu 3,000 mẫu, huấn luyện Keras MLP (chia phân tầng không rò rỉ dữ liệu) và xuất mô hình TFLite Micro (\texttt{T05}), triển khai tác vụ suy luận TinyML trên ESP32-S3 (\texttt{T04}), cập nhật firmware không dây ArduinoOTA (\texttt{T14}), tích hợp trợ lý nông học Google Gemini LLM (\texttt{N01}). & \textbf{33\%} \\
+3 & Cao Quang Đôn & 2310752 & L01 & Xây dựng và hiệu chuẩn bộ dữ liệu 3,000 mẫu, huấn luyện Keras MLP (chia phân tầng không rò rỉ dữ liệu) và xuất mô hình TFLite Micro (\texttt{T05}), triển khai tác vụ suy luận TinyML trên ESP32-S3 (\texttt{T04}), cập nhật firmware không dây ArduinoOTA (\texttt{T14}), tích hợp trợ lý nông học Google Gemini LLM (\texttt{N01}). & \textbf{33\%} \\
 \hline
-\multicolumn{4}{|r|}{\textbf{Tổng tỉ lệ đóng góp của nhóm}} & \textbf{100\%} \\
+\multicolumn{5}{|r|}{\textbf{Tổng tỉ lệ đóng góp của nhóm}} & \textbf{100\%} \\
 \hline
 \end{tabularx}
 \end{table}
@@ -55,11 +59,14 @@
 \begin{table}[H]
 \centering
 \scriptsize
-\renewcommand{\arraystretch}{1.12}
-\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.55cm}|C{0.8cm}|C{1.1cm}|C{1.45cm}|Y|}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.15cm}|C{0.9cm}|C{1.3cm}|C{1.65cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Mã} & \textbf{Yếu tố công nghệ} & \textbf{Điểm} & \textbf{Hiện thực} & \textbf{Mục báo cáo} & \textbf{Minh chứng (mã nguồn / ảnh / video)} \\
 \hline
+\tblsubrow
 \multicolumn{6}{|l|}{\textbf{Nhóm 1 -- Cảm biến}} \\
 \hline
 T01 & Cảm biến sử dụng giao tiếp I2C trên Tasmota & 0.5 & Không & -- & Không sử dụng (dùng firmware C++ FreeRTOS trực tiếp) \\
@@ -68,18 +75,21 @@ T01 & Cảm biến sử dụng giao tiếp I2C trên Tasmota & 0.5 & Không & --
 \hline
 T03 & Cảm biến sử dụng kết nối BLE với thiết bị khác & 1.5 & Không & -- & Không sử dụng (thay bằng mạng ESP-NOW T06) \\
 \hline
+\tblsubrow
 \multicolumn{6}{|l|}{\textbf{Nhóm 2 -- Trí tuệ nhân tạo trên thiết bị (TinyML)}} \\
 \hline
 \textbf{T04} & Thông tin được nội suy từ AI (TinyML chạy trên thiết bị) & 1.0 & \textbf{Có} & Mục 3.5.3, 4.2 & \texttt{tinyml\_task.cpp}, \texttt{model.h}, LCD/Serial log \\
 \hline
 \textbf{T05} & Công cụ thu thập dữ liệu, huấn luyện và xuất mô hình TinyML & 1.0 & \textbf{Có} & Mục 3.5.1, 3.5.2 & \texttt{ai\_training/\allowbreak dataset\_generator.py}, \texttt{train\_tinyml.py}, \texttt{benchmark\_tinyml.py} \\
 \hline
+\tblsubrow
 \multicolumn{6}{|l|}{\textbf{Nhóm 3 -- Giao tiếp và giao diện cục bộ}} \\
 \hline
 \textbf{T06} & Giao tiếp không dây sử dụng ESP-NOW & 1.5 & \textbf{Có} & Mục 3.3 & \texttt{espnow\_protocol.h}, \texttt{espnow\_transport.cpp}, \texttt{espnow\_slave.cpp} \\
 \hline
 \textbf{T07} & Webserver trên thiết bị (tự hiện thực -- hiển thị, điều khiển cục bộ) & 1.0 & \textbf{Có} & Mục 3.2.3 & \texttt{webserver\_task.cpp} (\texttt{192.168.4.1}, Captive Portal) \\
 \hline
+\tblsubrow
 \multicolumn{6}{|l|}{\textbf{Nhóm 4 -- IoT Gateway cục bộ}} \\
 \hline
 \textbf{T08} & IoT Gateway hiện thực trên PC: tổng hợp dữ liệu, gửi CoreIOT, nhận và phân phối lệnh & 1.0 & \textbf{Có} & Mục 3.4 & \texttt{gateway/gateway\_service.py}, Serial JSON $\leftrightarrow$ MQTT \\
@@ -88,6 +98,7 @@ T03 & Cảm biến sử dụng kết nối BLE với thiết bị khác & 1.5 & 
 \hline
 \textbf{T10} & Giao diện giám sát -- điều khiển trên IoT Gateway cục bộ & 1.0 & \textbf{Có} & Mục 3.4, 3.7.2 & \texttt{gateway/web\_app.py}, \texttt{gateway/web/} (\texttt{localhost:8080}) \\
 \hline
+\tblsubrow
 \multicolumn{6}{|l|}{\textbf{Nhóm 5 -- Nền tảng CoreIOT}} \\
 \hline
 \textbf{T11} & Sử dụng template, thiết kế dashboard, giám sát và điều khiển từ xa & 1.0 & \textbf{Có} & Mục 3.6.1 & CoreIOT public link, Hình~\ref{fig:coreiot_dash} \\
@@ -103,15 +114,17 @@ T03 & Cảm biến sử dụng kết nối BLE với thiết bị khác & 1.5 & 
 \end{tabularx}
 \end{table}
 
-\vspace{0.15cm}
+\clearpage
 \noindent\textbf{Bảng B. Các tính năng nâng cao (tối đa 1.0 điểm)}
 
 \begin{table}[H]
 \centering
 \scriptsize
-\renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.65cm}|C{0.8cm}|C{1.1cm}|C{1.45cm}|Y|}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.20}
+\begin{tabularx}{\textwidth}{|C{0.85cm}|L{5.15cm}|C{0.9cm}|C{1.3cm}|C{1.65cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Mã} & \textbf{Tính năng nâng cao} & \textbf{Điểm} & \textbf{Hiện thực} & \textbf{Mục báo cáo} & \textbf{Minh chứng (mã nguồn / ảnh / video)} \\
 \hline
 \textbf{N01} & Trợ lý ảo -- LLM & 1.0 & \textbf{Có} & Mục 3.7.1 & \texttt{gateway/llm\_assistant.py} (Google Gemini REST API), Hình~\ref{fig:demo_gemini} \\

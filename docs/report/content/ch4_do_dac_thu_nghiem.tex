@@ -18,20 +18,24 @@ Nhóm xây dựng \textbf{6 kịch bản kiểm thử có kiểm soát} nhằm k
     \item \textbf{Kịch bản 6 -- Cập nhật firmware OTA (\texttt{T14}):} Đo thời gian biên dịch, nạp bản \texttt{.bin} qua Wi-Fi bằng ArduinoOTA (3 lần lặp) và xác minh thay đổi phiên bản \texttt{FIRMWARE\_VERSION}.
 \end{enumerate}
 
+\needspace{5\baselineskip}
 \subsection{Kết quả đo đạc}
 
+\needspace{4\baselineskip}
 \subsubsection{Quy mô mã nguồn, tài nguyên biên dịch và kết quả kiểm thử tự động}
 
 Toàn bộ dự án gồm \textbf{54 tệp mã nguồn thực thi với 15,341 dòng mã}, được biên dịch thành công trên cả 3 môi trường firmware PlatformIO và vượt qua $100\%$ các ca kiểm thử tự động (Bảng~\ref{tab:build_qa_metrics}). Mức chiếm dụng bộ nhớ RAM nội bộ và Flash trên các mục tiêu phần cứng đều còn biên dự trữ lớn cho vận hành đa nhiệm ổn định (Hình~\ref{fig:resource_chart}).
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Thống kê quy mô mã nguồn, tài nguyên biên dịch và kết quả kiểm thử tự động}
 \label{tab:build_qa_metrics}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|L{4.5cm}|C{2.5cm}|Y|}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|L{4.35cm}|C{2.55cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Hạng mục đo đạc} & \textbf{Kết quả thực tế} & \textbf{Chi tiết kỹ thuật xác thực} \\
 \hline
 Firmware C++ (\texttt{master}, \texttt{slave}, \texttt{shared}) & \textbf{33 tệp / 5,407 dòng} & \texttt{master\_node}: 16 tệp (2,807 dòng); \texttt{slave\_node}: 7 tệp (982 dòng); \texttt{shared}: 10 tệp (1,618 dòng). \\
@@ -50,25 +54,28 @@ QA suite (\texttt{test\_greenhouse\_os.py}) & \textbf{7/7 PASSED} & Xác thực 
 \hline
 Web E2E (\texttt{test\_web\_dashboard.py}) & \textbf{PASSED} & Xác thực 5 tab UI, \texttt{no-cache}, Live/Demo/Offline, \texttt{MANUAL}/\texttt{AUTO\_CLOUD}, E-STOP, irrigation và xuất CSV. \\
 \hline
-Kiểm tra cú pháp JS (\texttt{node --check}) & \textbf{EXIT 0} & Không có lỗi cú pháp trên toàn bộ \texttt{gateway/web/app.js}. \\
+Kiểm tra cú pháp JS (\texttt{node {-}{-}check}) & \textbf{EXIT 0} & Không có lỗi cú pháp trên toàn bộ \texttt{gateway/web/app.js}. \\
 \hline
 \end{tabularx}
 \end{table}
 
+\needspace{4\baselineskip}
 \subsubsection{Kết quả đánh giá mô hình TinyML (\texttt{T04, T05})}
 
 \begin{sloppypar}
 Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt{tests/}) trên tệp \texttt{greenhouse\_\allowbreak model.tflite} (thư mục \texttt{ai\_training/}) với tập kiểm thử độc lập phân tầng $600$ mẫu ($200$ mẫu/lớp, tách biệt hoàn toàn khỏi tập huấn luyện và bộ chuẩn hóa \texttt{StandardScaler}) được tổng hợp tại Bảng~\ref{tab:tinyml_eval} và Ma trận nhầm lẫn (Bảng~\ref{tab:conf_matrix}).
 \end{sloppypar}
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Kết quả đánh giá mô hình TinyML trên tập kiểm thử độc lập 600 mẫu}
 \label{tab:tinyml_eval}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|L{3.8cm}|C{1.45cm}|C{1.65cm}|C{1.35cm}|C{1.55cm}|Y|}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|L{4.05cm}|C{1.48cm}|C{1.65cm}|C{1.25cm}|C{1.45cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Lớp trạng thái vi khí hậu} & \textbf{Support} & \textbf{Precision} & \textbf{Recall} & \textbf{F1-Score} & \textbf{Thông số mô hình} \\
 \hline
 \texttt{0 -- OPTIMAL} & 200 & 0.980 & 0.985 & 0.983 & FlatBuffer: \textbf{3,164 B} \\
@@ -82,14 +89,16 @@ Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt
 \end{tabularx}
 \end{table}
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Ma trận nhầm lẫn (Confusion Matrix) trên 600 mẫu kiểm thử độc lập}
 \label{tab:conf_matrix}
 \small
-\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{6pt}
+\renewcommand{\arraystretch}{1.25}
 \begin{tabular}{|l|c|c|c|}
 \hline
+\tblheadrow
 \textbf{Thực tế \textbackslash{} Dự đoán} & \textbf{OPTIMAL (0)} & \textbf{HEAT\_STRESS (1)} & \textbf{MOLD\_RISK (2)} \\
 \hline
 \textbf{OPTIMAL (0)} & \textbf{197} & 1 & 2 \\
@@ -101,13 +110,13 @@ Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt
 \end{tabular}
 \end{table}
 
-\begin{figure}[H]
+\begin{figure}[htbp]
 \centering
 \begin{adjustbox}{max width=\textwidth}
 \begin{tikzpicture}[font=\footnotesize]
     % Biểu đồ trái: Tài nguyên biên dịch firmware (%)
     \begin{scope}
-        \node[font=\small\bfseries, color=bkblue] at (3.2, 4.15) {Tài nguyên biên dịch firmware (\%)};
+        \node[font=\small\bfseries, color=bkblue] at (3.2, 4.5) {Tài nguyên biên dịch firmware (\%)};
         \draw[thick, ->] (0,0) -- (6.6,0) node[right, font=\scriptsize]{\%};
         \draw[thick] (0,0) -- (0,3.6);
         \foreach \x/\lbl in {0/0, 1.5/25, 3.0/50, 4.5/75, 6.0/100} {
@@ -137,25 +146,25 @@ Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt
     \end{scope}
 
     % Biểu đồ phải: Phân bố 600 mẫu kiểm thử TinyML (200/200/200)
-    \begin{scope}[xshift=8.5cm]
-        \node[font=\small\bfseries, color=bkblue] at (2.8, 4.15) {Phân bố 600 mẫu kiểm thử TinyML};
-        \draw[thick] (0,0) -- (5.6,0);
-        \draw[thick, ->] (0,0) -- (0,3.6) node[above, font=\scriptsize]{Số mẫu};
+    \begin{scope}[xshift=8.7cm]
+        \node[font=\small\bfseries, color=bkblue] at (3.35, 4.55) {Phân bố 600 mẫu kiểm thử TinyML};
+        \draw[thick] (0,0) -- (6.5,0);
+        \draw[thick, ->] (0,0) -- (0,3.6) node[above=2pt, font=\scriptsize]{Số mẫu};
         \foreach \y/\lbl in {0/0, 1.0/80, 2.0/160, 3.0/240} {
-            \draw[gray!35, dashed] (0,\y) -- (5.4,\y);
+            \draw[gray!35, dashed] (0,\y) -- (6.3,\y);
             \node[left, font=\scriptsize] at (0,\y) {\lbl};
         }
-        \fill[bkgreen!80] (0.5,0) rectangle (1.6,2.50);
-        \node[above, font=\scriptsize\bfseries] at (1.05,2.50) {200 (197 đúng)};
-        \node[below, font=\scriptsize] at (1.05,0) {OPTIMAL};
+        \fill[bkgreen!80] (0.95,0) rectangle (2.05,2.50);
+        \node[above=2pt, font=\scriptsize, align=center] at (1.50,2.50) {\textbf{200}\\(197 đúng)};
+        \node[below=2pt, font=\scriptsize] at (1.50,0) {OPTIMAL};
 
-        \fill[bkwarn!80] (2.2,0) rectangle (3.3,2.50);
-        \node[above, font=\scriptsize\bfseries] at (2.75,2.50) {200 (198 đúng)};
-        \node[below, font=\scriptsize] at (2.75,0) {HEAT/DRY};
+        \fill[bkwarn!80] (2.85,0) rectangle (3.95,2.50);
+        \node[above=2pt, font=\scriptsize, align=center] at (3.40,2.50) {\textbf{200}\\(198 đúng)};
+        \node[below=2pt, font=\scriptsize] at (3.40,0) {HEAT/DRY};
 
-        \fill[bkblue!75] (3.9,0) rectangle (5.0,2.50);
-        \node[above, font=\scriptsize\bfseries] at (4.45,2.50) {200 (198 đúng)};
-        \node[below, font=\scriptsize] at (4.45,0) {MOLD};
+        \fill[bkblue!75] (4.75,0) rectangle (5.85,2.50);
+        \node[above=2pt, font=\scriptsize, align=center] at (5.30,2.50) {\textbf{200}\\(198 đúng)};
+        \node[below=2pt, font=\scriptsize] at (5.30,0) {MOLD};
     \end{scope}
 \end{tikzpicture}
 \end{adjustbox}
@@ -163,18 +172,21 @@ Kết quả chạy \texttt{benchmark\_\allowbreak tinyml.py} (thư mục \texttt
 \label{fig:resource_chart}
 \end{figure}
 
+\needspace{4\baselineskip}
 \subsubsection{Tổng hợp chỉ số đo đạc toàn hệ thống}
 
 Bảng~\ref{tab:kpi_summary} tổng hợp các chỉ số cốt lõi theo đúng khung đánh giá của học phần. Các chỉ số đã đo tự động bằng công cụ kiểm thử được điền đầy đủ; các chỉ số phụ thuộc đo đạc mạng/phần cứng trực tiếp ngoài thực địa được để rõ ô mẫu để ghi số liệu thực từ \texttt{tests/latency\_tester.py} và buổi thử nghiệm mà không ước lượng giả định.
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Tổng hợp kết quả đo đạc và đối chiếu mục tiêu hệ thống}
 \label{tab:kpi_summary}
 \footnotesize
-\renewcommand{\arraystretch}{1.18}
-\begin{tabularx}{\textwidth}{|C{0.9cm}|Y|C{1.3cm}|C{2.15cm}|C{2.0cm}|C{1.65cm}|C{1.35cm}|}
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.22}
+\begin{tabularx}{\textwidth}{|C{0.85cm}|Y|C{1.4cm}|C{2.3cm}|C{2.05cm}|C{1.65cm}|C{1.4cm}|}
 \hline
+\tblheadrow
 \textbf{STT} & \textbf{Chỉ số đo} & \textbf{Số lần đo} & \textbf{Trung bình} & \textbf{Min / Max} & \textbf{Mục tiêu} & \textbf{Kết quả} \\
 \hline
 1 & Độ chính xác TinyML trên tập kiểm thử độc lập (\%) & 600 mẫu & \textbf{98.83\%} & -- & $\ge 95\%$ & \textbf{Đạt} \\

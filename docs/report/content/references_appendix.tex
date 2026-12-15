@@ -43,6 +43,7 @@ Tuân thủ quy định về liêm chính học thuật tại Mục~6 của Thô
     \item \textbf{Trách nhiệm của sinh viên:} Mọi thiết kế kiến trúc, đấu nối phần cứng thực tế, kiểm chứng số liệu thực nghiệm trên mạch YoloUNO/CoreIOT, duyệt hợp nhất mã nguồn và chịu trách nhiệm giải trình chi tiết từng dòng mã trong buổi vấn đáp đều do các thành viên trong nhóm trực tiếp thực hiện và làm chủ.
 \end{itemize}
 
+\clearpage
 \subsection*{Phụ lục B. Danh mục ảnh minh chứng (\texttt{docs/report/picture/})}
 
 Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa từ mẫu LaTeX chuẩn Bách Khoa. Toàn bộ \textbf{10/10 ảnh minh chứng} đã được thu thập từ phần cứng thực tế, ảnh chụp giao diện hệ thống và video vận hành \texttt{Assignment\_IoT\_Demo\_SmartGreenhouse.mp4} để nhúng trực tiếp vào báo cáo:
@@ -50,9 +51,11 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 \begin{table}[H]
 \centering
 \scriptsize
+\setlength{\tabcolsep}{4pt}
 \renewcommand{\arraystretch}{1.15}
-\begin{tabularx}{\textwidth}{|L{5.65cm}|C{1.75cm}|Y|}
+\begin{tabularx}{\textwidth}{|L{5.85cm}|C{1.75cm}|Y|}
 \hline
+\tblheadrow
 \textbf{Đường dẫn tệp quy ước} & \textbf{Trạng thái} & \textbf{Nội dung minh chứng đã nhúng} \\
 \hline
 \texttt{picture/logobk.png} & \textbf{Đã có} & Logo Trường Đại học Bách Khoa -- ĐHQG TP.HCM. \\
@@ -69,7 +72,7 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 \hline
 \texttt{picture/demo\_local\_dashboard.png} & \textbf{Đã có} & Ảnh FastAPI local dashboard \texttt{http://localhost:8080} hiển thị huy hiệu \texttt{Chủ quyền: CoreIOT RuleChain} (\texttt{T10, N06}). \\
 \hline
-\texttt{picture/demo\_notification\_\allowbreak telegram.png} & \textbf{Đã có} & Ảnh bảng \texttt{Greenhouse Climate Alarms} mức \texttt{Nghiêm trọng} và Notification Center trên CoreIOT (\texttt{T13}). \\
+\texttt{picture/demo\_notification\_telegram.png} & \textbf{Đã có} & Ảnh bảng \texttt{Greenhouse Climate Alarms} mức \texttt{Nghiêm trọng} và Notification Center trên CoreIOT (\texttt{T13}). \\
 \hline
 \texttt{picture/demo\_ota\_update.png} & \textbf{Đã có} & Ảnh terminal song song quá trình cập nhật ArduinoOTA $100\% \rightarrow \texttt{Result: OK}$ và reboot sang \texttt{1.0.1} (\texttt{T14}). \\
 \hline
@@ -78,6 +81,7 @@ Báo cáo sử dụng macro \texttt{\textbackslash demoimagebox} kế thừa t�
 \end{tabularx}
 \end{table}
 
+\clearpage
 \subsection*{Phụ lục C. Tệp cấu hình mẫu PC IoT Gateway}
 
 Tệp cấu hình mẫu được lưu tại \texttt{gateway/config.example.yaml} (không chứa Access Token thật):

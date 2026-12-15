@@ -8,7 +8,7 @@ Toàn bộ mã nguồn, bộ dữ liệu huấn luyện, kịch bản kiểm th�
 \end{center}
 
 Cấu trúc thư mục thực tế của dự án (đồng bộ hoàn toàn với tệp \texttt{README.md}):
-\begin{lstlisting}[caption={Cấu trúc thư mục mã nguồn dự án smart-greenhouse-iot}]
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize, caption={Cấu trúc thư mục mã nguồn dự án smart-greenhouse-iot}]
 smart-greenhouse-iot/
 |-- .github/
 |   |-- CODEOWNERS                    # Phan quyen so huu Master / Slave / Shared
@@ -40,14 +40,14 @@ smart-greenhouse-iot/
 |   |-- web_app.py                    # [T10, N06] FastAPI Web Dashboard (localhost:8080)
 |   |-- zone_resolver.py              # Hop nhat da vung & tu phan loai RS485 Air/Soil
 |   |-- llm_assistant.py              # [N01] Tro ly Nong hoc Google Gemini REST API
-|   |-- web/                          # Frontend tinh (index.html, styles.css, app.js, charts.js)
+|   |-- web/                          # Frontend tinh (index.html, styles.css, app.js)
 |   `-- requirements.txt              # Danh sach goi phu thuoc Python
 |-- tests/                            # Bo kiem thu & do dac Chuong 4
 |   |-- benchmark_tinyml.py           # Do Accuracy, Confusion Matrix & Latency TinyML
 |   |-- latency_tester.py             # Do do tre MQTT QoS=1 (PUBACK) len CoreIOT
-|   |-- test_greenhouse_os.py         # 7 nhom QA test (DB, RS485, Single Control Authority)
+|   |-- test_greenhouse_os.py         # 7 nhom QA test (DB, RS485, Single Authority)
 |   `-- test_web_dashboard.py         # E2E API & Frontend contract test cho FastAPI
-|-- docs/                             # Tai lieu ban giao, de bai & bao cao LaTeX (main.pdf)
+|-- docs/                             # Tai lieu ban giao, de bai & bao cao LaTeX
 `-- README.md                         # Huong dan cai dat va van hanh chi tiet
 \end{lstlisting}
 

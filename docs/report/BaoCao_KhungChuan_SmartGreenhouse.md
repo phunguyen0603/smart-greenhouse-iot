@@ -20,7 +20,7 @@
 | :--- | :--- |
 | **Kho mã nguồn GitHub** | https://github.com/phunguyen0603/smart-greenhouse-iot |
 | **Báo cáo PDF hoàn chỉnh** | [docs/report/main.pdf](main.pdf) |
-| **Video demo (Google Drive)** | https://drive.google.com/drive/folders/1Ux9WegBjPh6y4vEQRrVT6CqOSfVxE1wv (`Assignment_IoT_Demo_SmartGreenhouse.mp4`, 383.2 MB, quyền xem công khai) |
+| **Video demo (Google Drive)** | https://drive.google.com/drive/folders/1Ux9WegBjPh6y4vEQRrVT6CqOSfVxE1wv |
 | **Dashboard CoreIOT (public link)** | https://app.coreiot.io/dashboard/67d278a0-e4bb-11f1-9e5a-0bef1c51c7aa?publicId=63a02680-cc86-11f1-93c2-abfd9e7a28d9 |
 
 ---
